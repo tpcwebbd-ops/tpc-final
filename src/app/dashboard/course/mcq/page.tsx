@@ -6,11 +6,12 @@
 
 "use client";
 
-import { Copy, ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Dialog } from "@base-ui/react/dialog";
+import { ClipboardCheck, Copy, ExternalLink, Pencil, Plus, RefreshCw, Trash2, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { useConfirmDelete } from "@/components/confirm-delete-provider";
+import { ConfirmDeleteProvider, useConfirmDelete } from "@/components/confirm-delete-provider";
 import { McqError, McqPagination, mcqApiError } from "@/components/mcq/mcq-ui";
 import McqExamEditor from "@/components/mcq/McqExamEditor";
 import McqResultView from "@/components/mcq/McqResultView";
@@ -31,7 +32,7 @@ export default function McqExaminationsPage() {
   const confirmDelete = useConfirmDelete();
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<McqExamSummary | null>(null);
   const [remove, removeState] = useDeleteMcqExamMutation();
   const canRead = permissions.can("read");
   const list = useGetMcqExamsQuery(page, {
@@ -42,7 +43,6 @@ export default function McqExaminationsPage() {
   });
   const exam = useGetMcqExamQuery(editing ?? "", { skip: !editing || editing === "new" });
   const items = list.currentData?.items ?? [];
-  const selected = items.find((item) => item.id === selectedId) ?? items[0];
 
   async function copyLink(slug: string) {
     try {
@@ -61,7 +61,7 @@ export default function McqExaminationsPage() {
       return;
     try {
       await remove(item.id).unwrap();
-      if (selected?.id === item.id) setSelectedId(null);
+      if (selected?.id === item.id) setSelected(null);
       if (items.length === 1 && page > 1) setPage(page - 1);
       toast.success("Examination and its student data deleted.");
     } catch (error) {
@@ -145,7 +145,7 @@ export default function McqExaminationsPage() {
               {items.map((item) => (
                 <article
                   aria-label={`Summary for ${item.title}`}
-                  className={`rounded-sm border bg-[#fffdfa] p-4 ${selected?.id === item.id ? "border-amber-400" : "border-[#eadfca]"}`}
+                  className="rounded-sm border border-[#eadfca] bg-[#fffdfa] p-4"
                   key={item.id}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -201,13 +201,12 @@ export default function McqExaminationsPage() {
                       <strong>{item.completedAttempts}</strong> completed attempts
                     </span>
                     <button
-                      aria-controls="mcq-student-results"
-                      aria-pressed={selected?.id === item.id}
+                      aria-label={`Students Details for ${item.title}`}
                       className="secondary-button ml-auto"
-                      onClick={() => setSelectedId(item.id)}
+                      onClick={() => setSelected(item)}
                       type="button"
                     >
-                      {selected?.id === item.id ? "Students shown below" : "Show students"}
+                      <UsersRound className="h-4 w-4" /> Students Details
                     </button>
                   </div>
                 </article>
@@ -216,16 +215,44 @@ export default function McqExaminationsPage() {
             <McqPagination
               onChange={(value) => {
                 setPage(value);
-                setSelectedId(null);
+                setSelected(null);
               }}
               page={page}
               pageSize={25}
               total={list.currentData?.total ?? 0}
             />
             {selected && (
-              <section className="mt-6 border-t border-[#eadfca] pt-5" id="mcq-student-results">
-                <McqExamResults canDelete={permissions.can("delete")} exam={selected} key={selected.id} />
-              </section>
+              <Dialog.Root open onOpenChange={(open) => !open && setSelected(null)}>
+                <Dialog.Portal>
+                  <Dialog.Backdrop className="fixed inset-0 z-[70] bg-stone-950/50 backdrop-blur-sm" />
+                  <Dialog.Popup className="fixed inset-2 z-[80] flex flex-col overflow-hidden rounded-lg border border-[#eadfca] bg-[#fffdfa] shadow-2xl outline-none sm:inset-4">
+                    <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#eadfca] bg-white px-5 py-4 sm:px-7">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold uppercase tracking-widest text-amber-700">
+                          MCQ examination
+                        </p>
+                        <Dialog.Title className="mt-1 text-xl font-semibold text-stone-900">
+                          Students Details
+                        </Dialog.Title>
+                        <Dialog.Description className="mt-1 break-words text-sm text-stone-600">
+                          {selected.title}
+                        </Dialog.Description>
+                      </div>
+                      <Dialog.Close
+                        aria-label="Close student details"
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-stone-500 transition hover:bg-amber-50 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-amber-600"
+                      >
+                        <X className="h-5 w-5" />
+                      </Dialog.Close>
+                    </header>
+                    <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">
+                      <ConfirmDeleteProvider>
+                        <McqExamResults canDelete={permissions.can("delete")} exam={selected} key={selected.id} />
+                      </ConfirmDeleteProvider>
+                    </div>
+                  </Dialog.Popup>
+                </Dialog.Portal>
+              </Dialog.Root>
             )}
           </>
         )}
@@ -262,14 +289,30 @@ function McqExamResults({ exam, canDelete }: { exam: McqExamSummary; canDelete: 
   }
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Students and results</h2>
-          <h3 className="mt-1 break-words font-medium">{exam.title}</h3>
-          <p className="mt-1 text-sm text-stone-600">
-            {results.currentData?.participants ?? exam.participants} students ·{" "}
-            {results.currentData?.total ?? exam.completedAttempts} completed attempts
-          </p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap gap-3">
+          <div className="flex min-w-44 items-center gap-3 rounded-lg border border-amber-100 bg-amber-50/70 px-4 py-3">
+            <span className="grid h-10 w-10 place-items-center rounded-md bg-white text-amber-700">
+              <UsersRound className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-xs text-stone-600">Students participated</p>
+              <p className="text-xl font-semibold text-stone-900">
+                {results.currentData?.participants ?? exam.participants}
+              </p>
+            </div>
+          </div>
+          <div className="flex min-w-44 items-center gap-3 rounded-lg border border-emerald-100 bg-emerald-50/70 px-4 py-3">
+            <span className="grid h-10 w-10 place-items-center rounded-md bg-white text-emerald-700">
+              <ClipboardCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-xs text-stone-600">Completed attempts</p>
+              <p className="text-xl font-semibold text-stone-900">
+                {results.currentData?.total ?? exam.completedAttempts}
+              </p>
+            </div>
+          </div>
         </div>
         <button
           className="secondary-button"
@@ -283,10 +326,14 @@ function McqExamResults({ exam, canDelete }: { exam: McqExamSummary; canDelete: 
       {results.error && <McqError error={results.error} retry={() => void results.refetch()} />}
       {results.isFetching && !results.currentData && <p role="status">Loading results...</p>}
       {!results.isFetching && !results.error && !results.currentData?.items.length && (
-        <p className="py-6 text-sm text-stone-500">Completed examination results will appear here automatically.</p>
+        <div className="rounded-lg border border-dashed border-[#d9c9aa] bg-white px-5 py-12 text-center">
+          <UsersRound className="mx-auto h-8 w-8 text-amber-700/60" />
+          <p className="mt-3 font-semibold text-stone-800">No completed results yet</p>
+          <p className="mt-1 text-sm text-stone-500">Completed examination results will appear here automatically.</p>
+        </div>
       )}
       {!!results.currentData?.items.length && (
-        <div className="overflow-x-auto rounded-sm border border-[#eadfca]">
+        <div className="overflow-x-auto rounded-lg border border-[#eadfca] bg-white">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Student examination results for {exam.title}</caption>
             <thead className="bg-[#fffaf0] text-stone-600">
@@ -300,7 +347,10 @@ function McqExamResults({ exam, canDelete }: { exam: McqExamSummary; canDelete: 
             </thead>
             <tbody>
               {results.currentData.items.map((item) => (
-                <tr className={`border-t border-[#eadfca] ${attemptId === item.id ? "bg-amber-50" : ""}`} key={item.id}>
+                <tr
+                  className={`border-t border-[#eadfca] transition-colors hover:bg-amber-50/50 ${attemptId === item.id ? "bg-amber-50" : ""}`}
+                  key={item.id}
+                >
                   <td className="max-w-60 break-words px-3 py-3 font-medium">{item.studentName}</td>
                   <td className="px-3 py-3">{item.mobile}</td>
                   <td className="px-3 py-3">{item.attemptNumber}</td>

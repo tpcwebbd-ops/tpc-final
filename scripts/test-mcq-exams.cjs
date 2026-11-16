@@ -572,7 +572,7 @@ async function finish(exam, token, registration = register()) {
     }
   });
   await check(
-    "the dashboard renders the exam summary above its student table and respects delete permissions",
+    "the dashboard offers student details without loading results until requested and respects delete permissions",
     async () => {
       const React = require("react");
       const { renderToStaticMarkup } = require("react-dom/server");
@@ -580,6 +580,7 @@ async function finish(exam, token, registration = register()) {
       const result = await finish(exam, "same-window");
       const summary = { ...exam, participants: 1, completedAttempts: 1, questionCount: 2, totalMarks: 4 };
       let allowDelete = true;
+      let resultsRequested = false;
       const page = load("src/app/dashboard/course/mcq/page.tsx", {
         "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
         "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
@@ -596,18 +597,19 @@ async function finish(exam, token, registration = register()) {
           useDeleteMcqResultMutation: () => [() => {}, { isLoading: false }],
           useGetMcqExamQuery: () => ({}),
           useGetMcqExamsQuery: () => ({ currentData: { items: [summary], total: 1 } }),
-          useGetMcqResultsQuery: () => ({ currentData: { items: [result], total: 1, participants: 1 } }),
+          useGetMcqResultsQuery: () => {
+            resultsRequested = true;
+            return { currentData: { items: [result], total: 1, participants: 1 } };
+          },
           useGetMcqResultQuery: () => ({}),
         },
       }).default;
       const html = renderToStaticMarkup(React.createElement(page));
       assert.ok(html.includes("Summary dashboard"));
-      assert.ok(html.includes("Students and results"));
-      assert.ok(html.includes("<table"));
-      assert.ok(html.indexOf("Summary dashboard") < html.indexOf("<table"));
-      assert.ok(html.includes("Test Student"));
+      assert.ok(html.includes(`Students Details for ${exam.title}`));
+      assert.ok(!html.includes("<table"));
+      assert.equal(resultsRequested, false);
       assert.ok(html.includes(`Delete examination: ${exam.title}`));
-      assert.ok(html.includes(`Delete result for ${result.studentName}, attempt ${result.attemptNumber}`));
       allowDelete = false;
       const restrictedHtml = renderToStaticMarkup(React.createElement(page));
       assert.ok(!restrictedHtml.includes("Delete examination:"));
