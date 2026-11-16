@@ -581,7 +581,7 @@ async function finish(exam, token, registration = register()) {
       const summary = { ...exam, participants: 1, completedAttempts: 1, questionCount: 2, totalMarks: 4 };
       let allowDelete = true;
       let resultsRequested = false;
-      const page = load("src/app/dashboard/course/mcq/page.tsx", {
+      const page = load("src/app/dashboard/practice-quiz/page.tsx", {
         "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
         "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
         "@/components/mcq/mcq-ui": load("src/components/mcq/mcq-ui.tsx"),

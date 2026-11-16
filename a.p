@@ -1,1 +1,0 @@
-Look at the page '/dashboard/course/mcq' and I want to rename and move mcq features from course.

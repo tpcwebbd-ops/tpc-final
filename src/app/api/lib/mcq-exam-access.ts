@@ -14,7 +14,7 @@ export async function authorizeMcqAdmin(request: Request) {
   if (limited) return limited;
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return mcqJson({ error: "Sign in required." }, 401);
-  const access = await authorizeDashboardRequest(session, "/api/dashboard/mcq/v1", request.method);
+  const access = await authorizeDashboardRequest(session, "/api/dashboard/practice-quiz/v1", request.method);
   return access.allowed ? null : mcqJson({ error: access.state.message || "Unauthorized." }, 403);
 }
 

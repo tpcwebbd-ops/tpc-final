@@ -10,31 +10,31 @@ import { apiSlice } from "@/redux/api/apiSlice";
 const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEndpoints({
   endpoints: (build) => ({
     getMcqExams: build.query<{ items: McqExamSummary[]; total: number; page: number }, number>({
-      query: (page) => ({ url: "mcq/v1", params: { page } }),
+      query: (page) => ({ url: "practice-quiz/v1", params: { page } }),
       providesTags: ["McqExam"],
     }),
     getMcqExam: build.query<McqExam, string>({
-      query: (id) => ({ url: "mcq/v1", params: { id } }),
+      query: (id) => ({ url: "practice-quiz/v1", params: { id } }),
       providesTags: ["McqExam"],
     }),
     saveMcqExam: build.mutation<McqExam, McqExamInput & { id?: string }>({
-      query: (body) => ({ url: "mcq/v1", method: body.id ? "PATCH" : "POST", body }),
+      query: (body) => ({ url: "practice-quiz/v1", method: body.id ? "PATCH" : "POST", body }),
       invalidatesTags: ["McqExam"],
     }),
     deleteMcqExam: build.mutation<{ ok: boolean; deletedAttempts: number; deletedStudents: number }, string>({
-      query: (id) => ({ url: "mcq/v1", method: "DELETE", params: { id } }),
+      query: (id) => ({ url: "practice-quiz/v1", method: "DELETE", params: { id } }),
       invalidatesTags: ["McqExam"],
     }),
     deleteMcqResult: build.mutation<{ ok: boolean }, { id: string; attemptId: string }>({
-      query: (params) => ({ url: "mcq/v1", method: "DELETE", params }),
+      query: (params) => ({ url: "practice-quiz/v1", method: "DELETE", params }),
       invalidatesTags: ["McqExam"],
     }),
     getMcqResults: build.query<McqResultsPage, { id: string; page: number }>({
-      query: (params) => ({ url: "mcq/v1", params: { ...params, results: "true" } }),
+      query: (params) => ({ url: "practice-quiz/v1", params: { ...params, results: "true" } }),
       providesTags: ["McqExam"],
     }),
     getMcqResult: build.query<McqResult, { id: string; attemptId: string }>({
-      query: (params) => ({ url: "mcq/v1", params }),
+      query: (params) => ({ url: "practice-quiz/v1", params }),
       providesTags: ["McqExam"],
     }),
   }),

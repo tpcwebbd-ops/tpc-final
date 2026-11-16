@@ -49,6 +49,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", getCanonicalAppUrl()));
   }
 
+  if (pathname === "/dashboard/course/mcq" && request.method === "GET") {
+    const target = request.nextUrl.clone();
+    target.pathname = "/dashboard/practice-quiz";
+    return NextResponse.redirect(target);
+  }
+
   const authorization = await authorizeDashboardRequest(session, pathname, request.method);
   if (isDashboardApi) {
     if (!authorization.allowed)

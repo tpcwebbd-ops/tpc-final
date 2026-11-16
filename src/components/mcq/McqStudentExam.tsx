@@ -82,7 +82,7 @@ export default function McqStudentExam({ slug }: { slug: string }) {
             {!state || registerAgain ? (
               <>
                 <header>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">MCQ examination</p>
+                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">Practice Quiz</p>
                   <h1 className="mt-2 break-words text-2xl font-semibold">{exam.title}</h1>
                   <p className="mt-2 text-sm text-stone-600">
                     {exam.questionCount} questions · {exam.totalMarks} total marks · Up to {exam.maxAttempts} attempts
@@ -107,7 +107,7 @@ export default function McqStudentExam({ slug }: { slug: string }) {
             ) : state.status === "in-progress" ? (
               <>
                 <header>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">MCQ examination</p>
+                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">Practice Quiz</p>
                   <h1 className="mt-1 break-words text-xl font-semibold">{exam.title}</h1>
                 </header>
                 <McqQuestionStep

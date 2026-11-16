@@ -82,7 +82,7 @@ export async function downloadMcqMarksheet(result: McqResult) {
     ctx.drawImage(logo, margin, 30, logoWidth, logoHeight);
     ctx.save();
     ctx.textAlign = "right";
-    text("MCQ RESULT SHEET", canvas.width - margin, 31, 22, true, palette.brand);
+    text("PRACTICE QUIZ RESULT SHEET", canvas.width - margin, 31, 22, true, palette.brand);
     text("TestPrep Center | Examination record", canvas.width - margin, 64, 15, false, palette.muted);
     ctx.restore();
     rule(110);
@@ -240,7 +240,7 @@ export async function downloadMcqMarksheet(result: McqResult) {
   flushPage();
   pdf.setProperties({
     title: `${result.examTitle} - Result Sheet`,
-    subject: "MCQ examination result and complete answer review",
+    subject: "Practice Quiz result and complete answer review",
     author: "TestPrep Center",
   });
   const filenameTitle =

@@ -28,6 +28,7 @@ const rows = [
   { id: "role", url: "/dashboard/admin/role", parentId: "admin" },
   { id: "courses", url: "/dashboard/course", parentId: null },
   { id: "mycourses", url: "/dashboard/my-course", parentId: null },
+  { id: "practicequiz", url: "/dashboard/practice-quiz", parentId: null },
   { id: "leads", url: "/dashboard/leads", parentId: null },
   { id: "customers", url: "/dashboard/leads/customers", parentId: "leads" },
   { id: "developer", url: "/dashboard/developer", parentId: null },
@@ -141,6 +142,20 @@ function assign(flag, name, grants = {}) {
     assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/courses/v1", "POST")).allowed, true);
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/admin", "GET")).allowed, true);
     assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/access/v1", "GET")).allowed, false);
+  });
+  await check("Practice Quiz has independent page and API permissions", async () => {
+    assign("true", "Editor", { courses: full });
+    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/practice-quiz", "GET")).allowed, false);
+    for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
+      assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/practice-quiz/v1", method)).allowed, false);
+    }
+    assign("true", "Editor", { practicequiz: { ...permissions.emptyDashboardPermission, read: true, create: true } });
+    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/practice-quiz", "GET")).allowed, true);
+    for (const resource of ["practice-quiz", "mcq"]) {
+      for (const [method, expected] of [["GET", true], ["POST", true], ["PATCH", false], ["DELETE", false]]) {
+        assert.equal((await auth.authorizeDashboardRequest(session, `/api/dashboard/${resource}/v1`, method)).allowed, expected);
+      }
+    }
   });
   await check("student exam access does not grant staff results or allowance approval", async () => {
     assign("true", "Student", { mycourses: full });
