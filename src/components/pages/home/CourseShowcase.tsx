@@ -7,37 +7,31 @@
 
 "use client";
 
-import {
-  ArrowRight,
-  ArrowUpRight,
-  BookOpen,
-  CalendarDays,
-  Check,
-  ChevronDown,
-  Clock3,
-  MessageCircle,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, Clock3, MessageCircle, X } from "lucide-react";
 import Image from "next/image";
+import { createElement, useId, useRef, type ReactNode } from "react";
 import { FaFacebookF, FaWhatsapp, FaYoutube } from "react-icons/fa";
 
 import AnimatedText from "./AnimatedText";
 import styles from "./course-showcase.module.css";
-import { contentText, type ContentNode, type HomeSection } from "./data";
+import { contentText, intensiveCareCourseId, type ContentNode, type HomeSection } from "./data";
 
 const whatsapp = "https://wa.me/8801786558855";
-const courseLooks = [
-  { image: "classroom", alt: "Bangladeshi children learning English through picture-card games", theme: "kids" },
+const courseImages = [
+  { image: "classroom", alt: "Bangladeshi children learning English through picture-card games" },
   {
     image: "ielts",
     alt: "Bangladeshi university students practising English conversation together",
-    theme: "speaking",
   },
   {
     image: "writing",
     alt: "Bangladeshi university students practising English writing with a tutor",
-    theme: "writing",
   },
 ] as const;
+const intensiveCareImage = {
+  image: "reading",
+  alt: "Bangladeshi children enjoying an English reading activity together",
+};
 
 function readCourse(node: ContentNode | string) {
   const [title, ...parts] = contentText(node)
@@ -70,30 +64,125 @@ function readCourse(node: ContentNode | string) {
   };
 }
 
+function courseDetailSections({ features, schedule }: { features: string[]; schedule?: string }): ContentNode[] {
+  const sections: ContentNode[] = [];
+  if (features.length) {
+    sections.push({
+      tag: "section",
+      children: [
+        { tag: "h4", children: ["Course Features"] },
+        { tag: "ul", children: features.map((feature) => ({ tag: "li", children: [feature] })) },
+      ],
+    });
+  }
+  if (schedule) {
+    sections.push({
+      tag: "section",
+      children: [
+        { tag: "h4", children: ["Class Schedule"] },
+        { tag: "p", children: [schedule] },
+      ],
+    });
+  }
+  return sections;
+}
+
+function CourseCopy({ node }: { node: ContentNode | string }): ReactNode {
+  if (typeof node === "string") {
+    return node.split(" | ").map((text, index) => (
+      <span key={index} lang={/[\u0980-\u09ff]/u.test(text) ? "bn" : "en"}>
+        {text}
+      </span>
+    ));
+  }
+
+  return createElement(
+    node.tag,
+    undefined,
+    node.children.map((child, index) => <CourseCopy key={index} node={child} />),
+  );
+}
+
+function CourseDetails({
+  title,
+  translation,
+  sections,
+}: {
+  title: string;
+  translation: string;
+  sections: ContentNode[];
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
+
+  return (
+    <div className={styles.courseDetails}>
+      <button aria-haspopup="dialog" onClick={() => dialog.current?.showModal()} type="button">
+        <span>
+          Course details<span className={styles.srOnly}> for {title}</span>
+        </span>
+        <ArrowRight aria-hidden="true" size={15} />
+      </button>
+      <dialog aria-labelledby={headingId} className={styles.courseDialog} ref={dialog}>
+        <header className={styles.dialogHeader}>
+          <h3 id={headingId}>
+            {title}
+            {translation && <span lang="bn">{translation}</span>}
+          </h3>
+          <button
+            aria-label="Close course details"
+            className={styles.dialogClose}
+            onClick={() => dialog.current?.close()}
+            type="button"
+          >
+            <X aria-hidden="true" size={20} />
+          </button>
+        </header>
+        <div className={styles.dialogSections}>
+          {sections.map((section, index) => (
+            <CourseCopy key={index} node={section} />
+          ))}
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
 function CourseCard({ node, index }: { node: ContentNode | string; index: number }) {
-  const course = readCourse(node);
-  const look = courseLooks[index % courseLooks.length];
+  const program =
+    typeof node !== "string" && node.id === intensiveCareCourseId
+      ? node.children.filter((child): child is ContentNode => typeof child !== "string")
+      : undefined;
+  const course = readCourse(program?.find((child) => child.tag === "a") ?? node);
+  const photo = program ? intensiveCareImage : courseImages[index % courseImages.length];
+  const translation = contentText(program?.find((child) => child.tag === "strong") ?? "");
+  const batch = contentText(program?.find((child) => child.tag === "span") ?? "");
+  const subtitle = program?.find((child) => child.tag === "p");
+  const sections = program?.filter((child) => child.tag === "section") ?? courseDetailSections(course);
   const href = `${whatsapp}?text=${encodeURIComponent(`Hi TestPrep Center! I'd like to learn more about ${course.title}${course.freeClass ? " and join a free class" : ""}.`)}`;
 
   return (
-    <li
-      className={styles.courseItem}
-      data-aos={["fade-right", "zoom-in", "fade-left"][index % 3]}
-      data-aos-delay={(index % 3) * 100}
-    >
-      <article className={styles.courseCard} data-theme={look.theme}>
+    <li className={styles.courseItem} data-aos="zoom-in" data-aos-delay={(index % 4) * 50}>
+      <article className={styles.courseCard}>
         <div className={styles.cardArt}>
           <Image
             className={styles.coursePhoto}
-            src={`/images/home/bangladesh/${look.image}.webp`}
-            alt={look.alt}
+            src={`/images/home/bangladesh/${photo.image}.webp`}
+            alt={photo.alt}
             fill
-            sizes="(max-width: 760px) 90vw, 380px"
+            sizes="(max-width: 570px) 90vw, (max-width: 760px) 520px, (max-width: 1050px) 45vw, 277px"
           />
         </div>
 
         <div className={styles.cardContent}>
-          <h3 className={styles.courseTitle}>{course.title}</h3>
+          <h3 className={styles.courseTitle}>
+            {course.title}
+            {translation && (
+              <span className={styles.courseTitleTranslation} lang="bn">
+                {translation}
+              </span>
+            )}
+          </h3>
           <div className={styles.courseMeta}>
             {course.duration && (
               <span>
@@ -107,12 +196,24 @@ function CourseCard({ node, index }: { node: ContentNode | string; index: number
                 {course.cadence}
               </span>
             )}
+            {batch && (
+              <span>
+                <BookOpen aria-hidden="true" size={15} />
+                {batch}
+              </span>
+            )}
           </div>
 
-          {course.features[0] && (
+          {(subtitle || course.features[0]) && (
             <p className={styles.courseHighlight}>
               <Check aria-hidden="true" size={15} />
-              {course.features[0]}
+              {subtitle ? (
+                <span className={styles.programSubtitle}>
+                  <CourseCopy node={contentText(subtitle)} />
+                </span>
+              ) : (
+                course.features[0]
+              )}
             </p>
           )}
           {course.schedule && (
@@ -122,34 +223,10 @@ function CourseCard({ node, index }: { node: ContentNode | string; index: number
             </p>
           )}
 
-          {(course.features.length > 0 || course.schedule) && (
-            <details className={styles.courseDetails}>
-              <summary>
-                <span>
-                  Course details<span className={styles.srOnly}> for {course.title}</span>
-                </span>
-                <ChevronDown aria-hidden="true" size={15} />
-              </summary>
-              <div className={styles.detailsContent}>
-                <ul>
-                  {course.features.map((feature, featureIndex) => (
-                    <li key={featureIndex}>
-                      <Check aria-hidden="true" size={14} />
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-                {course.schedule && (
-                  <p>
-                    <CalendarDays aria-hidden="true" size={14} />
-                    {course.schedule}
-                  </p>
-                )}
-              </div>
-            </details>
-          )}
-
           <div className={styles.courseFooter}>
+            {sections.length > 0 && (
+              <CourseDetails sections={sections} title={course.title} translation={translation} />
+            )}
             <div className={styles.priceRow}>
               <p className={styles.coursePrice}>
                 {course.price ? (
@@ -201,7 +278,7 @@ export default function CourseShowcase({ section }: { section: HomeSection }) {
         <span id="AnnouncementBar-courses" className={styles.legacyAnchor} aria-hidden="true" />
         <ul className={styles.courseGrid} id={`${section.id}-courses`} aria-label="Available courses">
           {offers?.children.map((node, index) => (
-            <CourseCard key={index} node={node} index={index} />
+            <CourseCard key={typeof node === "string" ? index : (node.id ?? index)} node={node} index={index} />
           ))}
         </ul>
 

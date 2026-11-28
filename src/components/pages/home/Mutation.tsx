@@ -31,6 +31,7 @@ import {
 const labels: Record<ContentNode["tag"], string> = {
   h1: "Heading",
   h2: "Heading",
+  h4: "Heading",
   p: "Paragraph",
   span: "Label",
   strong: "Emphasis",
@@ -39,6 +40,7 @@ const labels: Record<ContentNode["tag"], string> = {
   li: "List item",
   a: "Link text",
   nav: "Social links",
+  section: "Course details",
 };
 
 function EditContent({ node, onChange }: { node: ContentNode; onChange: (node: ContentNode) => void }) {

@@ -8,8 +8,8 @@
 import savedContentCorrections from "./content-corrections.json";
 import designContent from "./content.json";
 
-export type ContentTag = "span" | "strong" | "p" | "h1" | "h2" | "ul" | "ol" | "li" | "a" | "nav";
-export type ContentNode = { tag: ContentTag; children: (ContentNode | string)[] };
+export type ContentTag = "span" | "strong" | "p" | "h1" | "h2" | "h4" | "ul" | "ol" | "li" | "a" | "nav" | "section";
+export type ContentNode = { id?: string; tag: ContentTag; children: (ContentNode | string)[] };
 export type HomeSection = {
   id: string;
   imageUrl: string;
@@ -26,6 +26,12 @@ export type HomeData = {
 
 // Defaults remain editable through the existing homepage content editor.
 export const defaultSections = designContent as HomeSection[];
+export const intensiveCareCourseId = "english-intensive-care";
+
+const intensiveCareCourse = defaultSections
+  .find((section) => section.id === "all-course")
+  ?.content.find((node) => node.tag === "ul")
+  ?.children.find((node) => typeof node !== "string" && node.id === intensiveCareCourseId);
 
 export const sectionOrder = [
   "KidsHero",
@@ -65,7 +71,7 @@ export const defaultData: HomeData = {
   sectionsJson: JSON.stringify(defaultSections),
 };
 
-const allowedTags = new Set<string>(["span", "strong", "p", "h1", "h2", "ul", "ol", "li", "a", "nav"]);
+const allowedTags = new Set<string>(["span", "strong", "p", "h1", "h2", "h4", "ul", "ol", "li", "a", "nav", "section"]);
 const contentCorrections: Readonly<Record<string, string>> = savedContentCorrections;
 
 function correctSavedContent(node: ContentNode): ContentNode {
@@ -88,6 +94,7 @@ function isContent(value: unknown, depth = 0): value is ContentNode | string {
   return (
     typeof node.tag === "string" &&
     allowedTags.has(node.tag) &&
+    (node.id === undefined || typeof node.id === "string") &&
     Array.isArray(node.children) &&
     node.children.every((child) => isContent(child, depth + 1))
   );
@@ -111,6 +118,16 @@ export function safeImageUrl(value: unknown, fallback: string): string {
   } catch {
     return fallback;
   }
+}
+
+function withIntensiveCareCourse(content: ContentNode[]): ContentNode[] {
+  if (!intensiveCareCourse) return content;
+  const courses = content.find((node) => node.tag === "ul");
+  if (!courses) return [...content, { tag: "ul", children: [intensiveCareCourse] }];
+  if (courses.children.some((node) => typeof node !== "string" && node.id === intensiveCareCourseId)) return content;
+  return content.map((node) =>
+    node === courses ? { ...node, children: [...node.children, intensiveCareCourse] } : node,
+  );
 }
 
 export function homeSections(data?: Partial<HomeData>): HomeSection[] {
@@ -137,6 +154,12 @@ export function homeSections(data?: Partial<HomeData>): HomeSection[] {
     const candidate = section as Partial<HomeSection>;
     const originalImage = `/images/home/${id === "all-course" ? "AnnouncementBar" : id}.webp`;
     const useDefaultImage = !candidate.imageUrl || candidate.imageUrl === originalImage;
+    const content =
+      Array.isArray(candidate.content) &&
+      candidate.content.length &&
+      candidate.content.every((node) => typeof node !== "string" && isContent(node))
+        ? candidate.content.filter((node) => node.tag !== "span").map(correctSavedContent)
+        : fallback.content;
     return {
       id,
       imageUrl: useDefaultImage ? fallback.imageUrl : safeImageUrl(candidate.imageUrl, fallback.imageUrl),
@@ -144,12 +167,7 @@ export function homeSections(data?: Partial<HomeData>): HomeSection[] {
         !useDefaultImage && typeof candidate.imageAlt === "string" && candidate.imageAlt.trim()
           ? candidate.imageAlt
           : fallback.imageAlt,
-      content:
-        Array.isArray(candidate.content) &&
-        candidate.content.length &&
-        candidate.content.every((node) => typeof node !== "string" && isContent(node))
-          ? candidate.content.filter((node) => node.tag !== "span").map(correctSavedContent)
-          : fallback.content,
+      content: id === "all-course" ? withIntensiveCareCourse(content) : content,
     };
   });
 }

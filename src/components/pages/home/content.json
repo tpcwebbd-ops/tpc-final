@@ -101,6 +101,139 @@
                 ]
               }
             ]
+          },
+          {
+            "id": "english-intensive-care",
+            "tag": "li",
+            "children": [
+              {
+                "tag": "a",
+                "children": [
+                  "English Intensive Care Program | 3 Months | Sat, Mon, Wed · 8:30 PM – 9:30 PM | 15,000 BDT"
+                ]
+              },
+              { "tag": "strong", "children": ["ইংলিশ ইনটেনসিভ কেয়ার প্রোগ্রাম"] },
+              { "tag": "span", "children": ["Batch 2"] },
+              { "tag": "p", "children": ["Comprehensive English Development | সমন্বিত ইংরেজি উন্নয়ন"] },
+              {
+                "tag": "section",
+                "children": [
+                  { "tag": "h4", "children": ["Best For | উপযোগী"] },
+                  {
+                    "tag": "p",
+                    "children": [
+                      "Students who need special care in Spoken English, Grammar, Spelling Bee, and English Olympiad.",
+                      "যারা Spoken English, Grammar, Spelling Bee ও English Olympiad-এ বিশেষ যত্নসহ পড়তে চায়।"
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": "section",
+                "children": [
+                  { "tag": "h4", "children": ["Course Features | কোর্স ফিচার"] },
+                  {
+                    "tag": "ul",
+                    "children": [
+                      { "tag": "li", "children": ["Spoken English | স্পোকেন ইংলিশ"] },
+                      { "tag": "li", "children": ["Grammar | গ্রামার"] },
+                      { "tag": "li", "children": ["Spelling Bee | স্পেলিং বি"] },
+                      { "tag": "li", "children": ["English Olympiad | ইংলিশ অলিম্পিয়াড"] },
+                      { "tag": "li", "children": ["Small Batch Intensive Care | ছোট ব্যাচে নিবিড় যত্ন"] },
+                      { "tag": "li", "children": ["6 Days Mini Lessons | সপ্তাহে ৬ দিন ছোট লেসন"] },
+                      { "tag": "li", "children": ["Guardian Session Every 15 Days | প্রতি ১৫ দিনে গার্ডিয়ান সেশন"] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": "section",
+                "children": [
+                  { "tag": "h4", "children": ["Class Schedule | ক্লাস সময়সূচি"] },
+                  {
+                    "tag": "ul",
+                    "children": [
+                      { "tag": "li", "children": ["Class Days: Sat, Mon, Wed | শনি, সোম, বুধ"] },
+                      { "tag": "li", "children": ["Class Time: 8:30 PM – 9:30 PM | রাত ৮:৩০ – ৯:৩০"] },
+                      {
+                        "tag": "li",
+                        "children": [
+                          "Extra Lecture Sheets: Sat, Sun, Tue, Thu | অতিরিক্ত লেকচার শিট: শনি, রবি, মঙ্গলবার, বৃহস্পতিবার"
+                        ]
+                      },
+                      {
+                        "tag": "li",
+                        "children": ["Teacher Support: 6 Days a Week | শিক্ষকের সাথে সংযুক্তি: সপ্তাহে ৬ দিন"]
+                      },
+                      { "tag": "li", "children": ["Duration: 3 Months | মেয়াদ: ৩ মাস"] },
+                      { "tag": "li", "children": ["Seats: Maximum 10 Students | আসন: সর্বোচ্চ ১০ জন"] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": "section",
+                "children": [
+                  { "tag": "h4", "children": ["Fees & Payment | ফি ও পেমেন্ট"] },
+                  {
+                    "tag": "ul",
+                    "children": [
+                      { "tag": "li", "children": ["Fee: BDT 15,000 (Total, 3 Months) | মোট ফি: ১৫,০০০ টাকা (৩ মাস)"] },
+                      { "tag": "li", "children": ["Payment: Two Installments | দুইটি পেমেন্টে পরিশোধ করা যাবে"] },
+                      {
+                        "tag": "li",
+                        "children": [
+                          "1st Payment: BDT 10,000 (At Admission) | প্রথম পেমেন্ট: ১০,০০০ টাকা (ভর্তির সময়)"
+                        ]
+                      },
+                      {
+                        "tag": "li",
+                        "children": ["2nd Payment: BDT 5,000 (Later) | দ্বিতীয় পেমেন্ট: ৫,০০০ টাকা (পরবর্তীতে)"]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": "section",
+                "children": [
+                  { "tag": "h4", "children": ["Assessment & Test | মূল্যায়ন ও পরীক্ষা"] },
+                  {
+                    "tag": "ul",
+                    "children": [
+                      {
+                        "tag": "li",
+                        "children": [
+                          { "tag": "strong", "children": ["Quiz After Every Class"] },
+                          { "tag": "p", "children": ["প্রতিটি ক্লাসের পর ৫০ নম্বরের একটি করে কুইজ।"] },
+                          { "tag": "span", "children": ["50 Marks"] }
+                        ]
+                      },
+                      {
+                        "tag": "li",
+                        "children": [
+                          { "tag": "strong", "children": ["Monthly Final Test"] },
+                          { "tag": "p", "children": ["প্রতি মাসে ১টি ফাইনাল টেস্ট (সর্বমোট ২০০ নম্বর)।"] },
+                          { "tag": "span", "children": ["200 Marks"] }
+                        ]
+                      },
+                      {
+                        "tag": "li",
+                        "children": [
+                          { "tag": "strong", "children": ["Total in 3 Months"] },
+                          { "tag": "p", "children": ["৩ মাসে মোট পরীক্ষা।"] },
+                          { "tag": "span", "children": ["600 Marks"] }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "tag": "section",
+                "children": [{ "tag": "h4", "children": ["Teacher: Sharif Russel Sir | শিক্ষক: শরীফ রাসেল স্যার"] }]
+              }
+            ]
           }
         ]
       },
