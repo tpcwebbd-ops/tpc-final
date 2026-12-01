@@ -74,15 +74,21 @@ export const defaultData: HomeData = {
 const allowedTags = new Set<string>(["span", "strong", "p", "h1", "h2", "h4", "ul", "ol", "li", "a", "nav", "section"]);
 const contentCorrections: Readonly<Record<string, string>> = savedContentCorrections;
 
-function correctSavedContent(node: ContentNode): ContentNode {
+function correctSavedContent(node: ContentNode, isCourseSection: boolean): ContentNode {
+  const children = isCourseSection
+    ? node.children.filter(
+        (child) => typeof child === "string" || child.tag !== "span" || contentText(child).trim() !== "Batch 2",
+      )
+    : node.children;
+
   return {
     ...node,
-    children: node.children.map((child) =>
+    children: children.map((child) =>
       typeof child === "string"
         ? Object.hasOwn(contentCorrections, child)
           ? contentCorrections[child]
           : child
-        : correctSavedContent(child),
+        : correctSavedContent(child, isCourseSection),
     ),
   };
 }
@@ -158,7 +164,9 @@ export function homeSections(data?: Partial<HomeData>): HomeSection[] {
       Array.isArray(candidate.content) &&
       candidate.content.length &&
       candidate.content.every((node) => typeof node !== "string" && isContent(node))
-        ? candidate.content.filter((node) => node.tag !== "span").map(correctSavedContent)
+        ? candidate.content
+            .filter((node) => node.tag !== "span")
+            .map((node) => correctSavedContent(node, id === "all-course"))
         : fallback.content;
     return {
       id,

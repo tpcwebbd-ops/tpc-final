@@ -113,7 +113,6 @@
                 ]
               },
               { "tag": "strong", "children": ["ইংলিশ ইনটেনসিভ কেয়ার প্রোগ্রাম"] },
-              { "tag": "span", "children": ["Batch 2"] },
               { "tag": "p", "children": ["Comprehensive English Development | সমন্বিত ইংরেজি উন্নয়ন"] },
               {
                 "tag": "section",
