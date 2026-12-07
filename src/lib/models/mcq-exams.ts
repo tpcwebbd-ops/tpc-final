@@ -6,10 +6,17 @@
 
 import "server-only";
 
-import type { McqExam, McqQuestion } from "@/lib/dashboard/mcq-exams";
+import type { McqBatch, McqExam, McqExamStatus, McqQuestion } from "@/lib/dashboard/mcq-exams";
 import { database } from "@/lib/db";
 
-export type McqExamDocument = McqExam & { _id: string; deleting?: boolean };
+// Older exams have no status; they remain running until explicitly changed.
+export type McqExamDocument = Omit<McqExam, "status" | "batchId"> & {
+  _id: string;
+  status?: McqExamStatus;
+  batchId?: string | null;
+  deleting?: boolean;
+};
+export type McqBatchDocument = McqBatch & { _id: string };
 export type McqAccountDocument = {
   _id: string;
   examId: string;
@@ -38,6 +45,7 @@ export type McqAttemptDocument = {
   totalTimeMs: number;
 };
 export const mcqExamsCollection = () => database().collection<McqExamDocument>("mcq_exams");
+export const mcqBatchesCollection = () => database().collection<McqBatchDocument>("mcq_batches");
 export const mcqAccountsCollection = () => database().collection<McqAccountDocument>("mcq_accounts");
 export const mcqAttemptsCollection = () => database().collection<McqAttemptDocument>("mcq_attempts");
 
@@ -45,8 +53,10 @@ let indexes: Promise<unknown> | undefined;
 export function ensureMcqIndexes() {
   indexes ??= Promise.all([
     mcqExamsCollection().createIndex({ slug: 1 }, { unique: true }),
+    mcqExamsCollection().createIndex({ batchId: 1, createdAt: -1 }),
     mcqAccountsCollection().createIndex({ examId: 1, mobile: 1 }, { unique: true }),
     mcqAttemptsCollection().createIndex({ examId: 1, status: 1, submittedAt: -1 }),
+    mcqAttemptsCollection().createIndex({ status: 1, submittedAt: -1 }),
     mcqAttemptsCollection().createIndex({ examId: 1, tokenHash: 1, startedAt: -1 }),
   ]).catch((error) => {
     indexes = undefined;

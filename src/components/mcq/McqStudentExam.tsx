@@ -89,15 +89,19 @@ export default function McqStudentExam({ slug }: { slug: string }) {
                     per student
                   </p>
                 </header>
-                <McqRegistration
-                  endpoint={endpoint}
-                  initialMobile={result?.mobile}
-                  initialName={result?.studentName}
-                  onStarted={(next) => {
-                    setState(next);
-                    setRegisterAgain(false);
-                  }}
-                />
+                {exam.status === "running" ? (
+                  <McqRegistration
+                    endpoint={endpoint}
+                    initialMobile={result?.mobile}
+                    initialName={result?.studentName}
+                    onStarted={(next) => {
+                      setState(next);
+                      setRegisterAgain(false);
+                    }}
+                  />
+                ) : (
+                  <p className="text-sm text-stone-600">This examination is not currently open for new attempts.</p>
+                )}
                 {registerAgain && (
                   <button className="secondary-button" onClick={() => setRegisterAgain(false)} type="button">
                     Back to result
@@ -122,7 +126,7 @@ export default function McqStudentExam({ slug }: { slug: string }) {
               <>
                 <h1 className="text-lg font-semibold text-emerald-800">Examination completed</h1>
                 <McqResultView result={state.result} />
-                {state.result.attemptNumber < exam.maxAttempts && (
+                {exam.status === "running" && state.result.attemptNumber < exam.maxAttempts && (
                   <button className="secondary-button" onClick={() => setRegisterAgain(true)} type="button">
                     Take another attempt
                   </button>

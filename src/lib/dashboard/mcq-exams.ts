@@ -7,6 +7,9 @@
 export const DEFAULT_MCQ_ATTEMPTS = 3;
 export const DEFAULT_MCQ_MARKS = 2;
 export const MAX_MCQ_QUESTIONS = 200;
+export const UNASSIGNED_MCQ_BATCH = "__unassigned__";
+export type McqExamStatus = "draft" | "running" | "closed";
+export const mcqExamStatus = (status?: McqExamStatus): McqExamStatus => status ?? "running";
 export type McqQuestion = {
   id: string;
   question: string;
@@ -14,8 +17,20 @@ export type McqQuestion = {
   correctOptionIndex: number;
   marks?: number;
 };
-export type McqExamInput = { title: string; maxAttempts: number; questions: McqQuestion[] };
-export type McqExam = McqExamInput & { id: string; slug: string; createdAt: string; updatedAt: string };
+export type McqExamInput = {
+  title: string;
+  maxAttempts: number;
+  status: McqExamStatus;
+  questions: McqQuestion[];
+  batchId?: string | null;
+};
+export type McqExam = McqExamInput & {
+  id: string;
+  slug: string;
+  createdAt: string;
+  updatedAt: string;
+  batchId: string | null;
+};
 export type McqExamSummary = Omit<McqExam, "questions"> & {
   questionCount: number;
   totalMarks: number;
@@ -34,6 +49,8 @@ export type McqAttemptSummary = {
   score: number;
   totalMarks: number;
   totalTimeMs: number;
+  batchId?: string | null;
+  batchTitle?: string | null;
 };
 export type McqResult = McqAttemptSummary & {
   questions: McqQuestion[];
@@ -60,9 +77,33 @@ export type McqPublicExam = {
   questionCount: number;
   totalMarks: number;
   maxAttempts: number;
+  status: McqExamStatus;
   state: McqStudentState | null;
 };
 export type McqResultsPage = { items: McqAttemptSummary[]; total: number; participants: number; page: number };
+export type McqBatchOption = { id: string; title: string };
+export type McqBatch = McqBatchOption & { createdAt: string; updatedAt: string };
+export type McqBatchSummary = McqBatch & {
+  quizCount: number;
+  questionCount: number;
+  students: number;
+  completedAttempts: number;
+};
+export type McqBatchesPage = { items: McqBatchSummary[]; total: number; unassigned: number; page: number };
+export type McqQuizOption = { id: string; title: string; status: McqExamStatus; batchId: string | null };
+export type McqQuestionBankItem = { examId: string; examTitle: string; status: McqExamStatus; question: McqQuestion };
+export type McqQuestionBankPage = { items: McqQuestionBankItem[]; total: number; page: number };
+export type McqDashboardSummary = {
+  batches: number;
+  questions: number;
+  students: number;
+  completedAttempts: number;
+  latestResult: McqAttemptSummary | null;
+  topBatches: { id: string; title: string; average: number; students: number }[];
+};
+export type McqResultFilters = { id?: string; batchId?: string; q?: string; from?: string; to?: string; page: number };
+export type McqExamListFilters = { page: number; batchId?: string };
+export type McqBankFilters = { id?: string; excludeId?: string; status?: McqExamStatus; q?: string; page: number };
 
 // Attempts saved before configurable marks used one mark per question.
 export const mcqQuestionMarks = (question: { marks?: number }) => question.marks ?? 1;
@@ -94,11 +135,28 @@ export function validateMcqExam(value: unknown): McqExamInput {
   const input = value as Record<string, unknown>;
   const title = typeof input.title === "string" ? input.title.trim() : "";
   const maxAttempts = input.maxAttempts ?? DEFAULT_MCQ_ATTEMPTS;
+  const status = input.status ?? "running";
+  const batchId = input.batchId;
   if (!title || title.length > 240) throw new McqExamError(400, "Enter an exam title of up to 240 characters.");
   if (typeof maxAttempts !== "number" || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 100)
     throw new McqExamError(400, "Maximum attempts must be between 1 and 100.");
-  if (!Array.isArray(input.questions) || !input.questions.length || input.questions.length > MAX_MCQ_QUESTIONS)
-    throw new McqExamError(400, `Add 1–${MAX_MCQ_QUESTIONS} questions.`);
+  if (status !== "draft" && status !== "running" && status !== "closed")
+    throw new McqExamError(400, "Select a valid quiz status.");
+  if (
+    batchId !== undefined &&
+    batchId !== null &&
+    (typeof batchId !== "string" || !batchId.trim() || batchId.length > 128)
+  )
+    throw new McqExamError(400, "Select a valid batch.");
+  if (
+    !Array.isArray(input.questions) ||
+    (status !== "draft" && !input.questions.length) ||
+    input.questions.length > MAX_MCQ_QUESTIONS
+  )
+    throw new McqExamError(
+      400,
+      status === "draft" ? `Add up to ${MAX_MCQ_QUESTIONS} questions.` : `Add 1–${MAX_MCQ_QUESTIONS} questions.`,
+    );
   const ids = new Set<string>();
   const questions = input.questions.map((item: unknown, index) => {
     if (!item || typeof item !== "object") throw new McqExamError(400, `Question ${index + 1} is invalid.`);
@@ -138,7 +196,13 @@ export function validateMcqExam(value: unknown): McqExamInput {
       );
     return { id, question, options, correctOptionIndex, marks };
   });
-  return { title, maxAttempts, questions };
+  return {
+    title,
+    maxAttempts,
+    status,
+    questions,
+    ...(batchId === undefined ? {} : { batchId: batchId === null ? null : batchId.trim() }),
+  };
 }
 
 export function mcqDuration(milliseconds: number) {

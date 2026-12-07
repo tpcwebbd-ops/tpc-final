@@ -19,6 +19,7 @@ export function useDashboardPermissions(path: string) {
   const data = !isPending && session && !query.isError ? query.currentData : undefined;
   return {
     ...query,
+    isSessionPending: isPending,
     data,
     can: (operation: DashboardOperation) => dashboardCan(data?.access, path, operation),
     canEnter: (target: string) => dashboardCanEnter(data?.navigationAccess, target),

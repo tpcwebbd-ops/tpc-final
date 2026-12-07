@@ -10,6 +10,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { toast } from "@/components/ui/global-toast";
+import { LoadingState } from "@/components/ui/loading-state";
 import {
   DEFAULT_MCQ_ATTEMPTS,
   DEFAULT_MCQ_MARKS,
@@ -18,11 +19,17 @@ import {
   mcqTotalMarks,
   validateMcqExam,
   type McqExam,
+  type McqExamStatus,
   type McqQuestion,
 } from "@/lib/dashboard/mcq-exams";
-import { useSaveMcqExamMutation } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
+import {
+  useGetMcqBatchOptionsQuery,
+  useGetMcqQuizOptionsQuery,
+  useGetMcqQuestionBankQuery,
+  useSaveMcqExamMutation,
+} from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
-import { mcqApiError } from "./mcq-ui";
+import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
 
 const blankQuestion = (): McqQuestion => ({
   id: crypto.randomUUID(),
@@ -31,22 +38,34 @@ const blankQuestion = (): McqQuestion => ({
   correctOptionIndex: 0,
   marks: DEFAULT_MCQ_MARKS,
 });
-export default function McqExamEditor({ exam, onClose }: { exam?: McqExam; onClose: () => void }) {
+export default function McqExamEditor({
+  exam,
+  initialBatchId,
+  onClose,
+}: {
+  exam?: McqExam;
+  initialBatchId?: string;
+  onClose: () => void;
+}) {
   const [title, setTitle] = useState(exam?.title ?? "");
+  const [batchId, setBatchId] = useState(exam?.batchId ?? initialBatchId ?? "");
   const [maxAttempts, setMaxAttempts] = useState(exam?.maxAttempts ?? DEFAULT_MCQ_ATTEMPTS);
+  const [status, setStatus] = useState<McqExamStatus>(exam?.status ?? "draft");
   const [questions, setQuestions] = useState<McqQuestion[]>(() =>
-    exam ? mcqExamQuestions(structuredClone(exam.questions)) : [blankQuestion()],
+    exam ? mcqExamQuestions(structuredClone(exam.questions)) : [],
   );
+  const [showBank, setShowBank] = useState(false);
   const [save, { isLoading }] = useSaveMcqExamMutation();
+  const batchOptions = useGetMcqBatchOptionsQuery();
   function update(index: number, patch: Partial<McqQuestion>) {
     setQuestions((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
     try {
-      const input = validateMcqExam({ title, maxAttempts, questions });
+      const input = validateMcqExam({ title, maxAttempts, status, questions, batchId: batchId || null });
       await save({ ...input, ...(exam ? { id: exam.id } : {}) }).unwrap();
-      toast.success(exam ? "Examination updated." : "Examination created. Its public link is ready to share.");
+      toast.success(exam ? "Practice quiz updated." : "Practice quiz created.");
       onClose();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : mcqApiError(error));
@@ -59,15 +78,15 @@ export default function McqExamEditor({ exam, onClose }: { exam?: McqExam; onClo
   return (
     <form className="space-y-5" onSubmit={(event) => void submit(event)}>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">{exam ? "Edit examination" : "New examination"}</h2>
+        <h2 className="text-lg font-semibold">{exam ? "Edit practice quiz" : "New practice quiz"}</h2>
         <button className="secondary-button" disabled={isLoading} onClick={onClose} type="button">
           Cancel
         </button>
       </header>
       <fieldset className="space-y-5" disabled={isLoading}>
-        <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block text-sm font-medium">
-            Examination title
+            Quiz name
             <input
               className="input mt-1"
               maxLength={240}
@@ -75,6 +94,29 @@ export default function McqExamEditor({ exam, onClose }: { exam?: McqExam; onClo
               required
               value={title}
             />
+          </label>
+          <label className="block text-sm font-medium">
+            Batch
+            <select className="input mt-1" onChange={(event) => setBatchId(event.target.value)} value={batchId}>
+              <option value="">Unassigned</option>
+              {batchOptions.currentData?.map((batch) => (
+                <option key={batch.id} value={batch.id}>
+                  {batch.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-medium">
+            Status
+            <select
+              className="input mt-1"
+              onChange={(event) => setStatus(event.target.value as McqExamStatus)}
+              value={status}
+            >
+              <option value="draft">Draft</option>
+              <option value="running">Running</option>
+              <option value="closed">Closed</option>
+            </select>
           </label>
           <label className="block text-sm font-medium">
             Maximum attempts per student
@@ -93,8 +135,9 @@ export default function McqExamEditor({ exam, onClose }: { exam?: McqExam; onClo
           New questions default to 2 marks. Edit the marks on each question. Students are identified by mobile number.{" "}
           {exam
             ? "Changes apply to new attempts; saved results keep their original questions."
-            : "The default allowance is 3 attempts per student for this exam."}
+            : "Running quizzes require at least one question."}
         </p>
+        {batchOptions.error && <McqError error={batchOptions.error} retry={() => void batchOptions.refetch()} />}
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="mr-auto font-semibold">
             Questions ({questions.length}) · {mcqTotalMarks(questions)} total marks
@@ -150,7 +193,6 @@ export default function McqExamEditor({ exam, onClose }: { exam?: McqExam; onClo
               <button
                 aria-label={`Remove question ${index + 1}`}
                 className="icon-button text-red-700"
-                disabled={questions.length === 1}
                 onClick={() => setQuestions(questions.filter((row) => row.id !== question.id))}
                 type="button"
               >
@@ -199,23 +241,201 @@ export default function McqExamEditor({ exam, onClose }: { exam?: McqExam; onClo
             </fieldset>
           </article>
         ))}
-        <button
-          className="secondary-button"
-          disabled={questions.length >= MAX_MCQ_QUESTIONS}
-          onClick={() => setQuestions([...questions, blankQuestion()])}
-          type="button"
-        >
-          <Plus className="h-4 w-4" /> Add question
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="secondary-button"
+            disabled={questions.length >= MAX_MCQ_QUESTIONS}
+            onClick={() => setQuestions([...questions, blankQuestion()])}
+            type="button"
+          >
+            <Plus className="h-4 w-4" /> New question
+          </button>
+          <button
+            className="secondary-button"
+            disabled={questions.length >= MAX_MCQ_QUESTIONS}
+            onClick={() => setShowBank((open) => !open)}
+            type="button"
+          >
+            {showBank ? "Close question bank" : "Add existing questions"}
+          </button>
+        </div>
+        {showBank && (
+          <McqQuestionBank
+            excludeId={exam?.id}
+            remaining={MAX_MCQ_QUESTIONS - questions.length}
+            onAdd={(selected) => {
+              setQuestions((current) => [
+                ...current,
+                ...selected.map((question) => ({
+                  ...question,
+                  id: crypto.randomUUID(),
+                  options: [...question.options],
+                })),
+              ]);
+              setShowBank(false);
+            }}
+          />
+        )}
         <div className="flex flex-wrap gap-2 border-t border-[#eadfca] pt-4">
           <button className="primary-button" type="submit">
-            {isLoading ? "Saving…" : "Save examination"}
+            {isLoading ? "Saving…" : "Save practice quiz"}
           </button>
           <button className="secondary-button" onClick={onClose} type="button">
             Cancel
           </button>
         </div>
       </fieldset>
+      {(isLoading || (batchOptions.isLoading && !batchOptions.currentData)) && (
+        <LoadingState label={isLoading ? "Saving practice quiz" : "Loading batches"} overlay />
+      )}
     </form>
+  );
+}
+
+function McqQuestionBank({
+  excludeId,
+  remaining,
+  onAdd,
+}: {
+  excludeId?: string;
+  remaining: number;
+  onAdd: (questions: McqQuestion[]) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const [batchId, setBatchId] = useState("");
+  const [status, setStatus] = useState<McqExamStatus | "">("");
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<Record<string, McqQuestion>>({});
+  const options = useGetMcqQuizOptionsQuery();
+  const bank = useGetMcqQuestionBankQuery({
+    page,
+    excludeId,
+    id: batchId || undefined,
+    status: status || undefined,
+    q: query || undefined,
+  });
+  const selectedQuestions = Object.values(selected);
+  return (
+    <section aria-label="Question bank" className="space-y-4 rounded-sm border border-[#eadfca] bg-[#fffdfa] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">Question bank</h3>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-stone-600">{selectedQuestions.length} selected</span>
+          <button
+            className="primary-button"
+            disabled={!selectedQuestions.length || selectedQuestions.length > remaining}
+            onClick={() => onAdd(selectedQuestions)}
+            type="button"
+          >
+            Add selected questions
+          </button>
+        </div>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_160px_1fr_auto]">
+        <select
+          aria-label="Source practice quiz"
+          className="input"
+          onChange={(event) => {
+            setBatchId(event.target.value);
+            setPage(1);
+          }}
+          value={batchId}
+        >
+          <option value="">All practice quizzes</option>
+          {(options.currentData ?? [])
+            .filter((batch) => batch.id !== excludeId)
+            .map((batch) => (
+              <option key={batch.id} value={batch.id}>
+                {batch.title}
+              </option>
+            ))}
+        </select>
+        <select
+          aria-label="Source quiz status"
+          className="input"
+          onChange={(event) => {
+            setStatus(event.target.value as McqExamStatus | "");
+            setPage(1);
+          }}
+          value={status}
+        >
+          <option value="">All statuses</option>
+          <option value="draft">Draft</option>
+          <option value="running">Running</option>
+          <option value="closed">Closed</option>
+        </select>
+        <input
+          aria-label="Search questions"
+          className="input"
+          maxLength={120}
+          onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              setQuery(search.trim());
+              setPage(1);
+            }
+          }}
+          placeholder="Search questions"
+          value={search}
+        />
+        <button
+          className="secondary-button"
+          onClick={() => {
+            setQuery(search.trim());
+            setPage(1);
+          }}
+          type="button"
+        >
+          Search
+        </button>
+      </div>
+      {options.error && <McqError error={options.error} retry={() => void options.refetch()} />}
+      {bank.error && <McqError error={bank.error} retry={() => void bank.refetch()} />}
+      {bank.isFetching && !bank.currentData && <LoadingState label="Loading questions" overlay />}
+      {!bank.isFetching && !bank.error && !bank.currentData?.items.length && (
+        <p className="text-sm text-stone-600">No questions found.</p>
+      )}
+      <div className="space-y-2">
+        {bank.currentData?.items.map((item) => {
+          const key = JSON.stringify([item.examId, item.question.id]);
+          const checked = !!selected[key];
+          return (
+            <label className="flex gap-3 rounded-sm border border-[#eadfca] bg-white p-3 text-sm" key={key}>
+              <input
+                checked={checked}
+                className="mt-1 h-4 w-4 shrink-0 accent-amber-700"
+                disabled={!checked && selectedQuestions.length >= remaining}
+                onChange={() =>
+                  setSelected((current) => {
+                    const next = { ...current };
+                    if (next[key]) delete next[key];
+                    else next[key] = item.question;
+                    return next;
+                  })
+                }
+                type="checkbox"
+              />
+              <span className="min-w-0">
+                <span className="block whitespace-pre-wrap break-words font-medium">{item.question.question}</span>
+                <span className="mt-1 block text-xs text-stone-600">
+                  {item.examTitle} · {item.status} · {item.question.marks} marks
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <McqPagination page={page} pageSize={25} total={bank.currentData?.total ?? 0} onChange={setPage} />
+      <button
+        className="primary-button"
+        disabled={!selectedQuestions.length || selectedQuestions.length > remaining}
+        onClick={() => onAdd(selectedQuestions)}
+        type="button"
+      >
+        Add selected questions
+      </button>
+    </section>
   );
 }

@@ -2,7 +2,10 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
+const React = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
 const ts = require("typescript");
+const loading = { LoadingState: () => React.createElement("div", { role: "status" }, "Loading") };
 
 function load(file, imports = {}) {
   const module = { exports: {} };
@@ -20,11 +23,15 @@ const clone = (value) => structuredClone(value);
 const pathValue = (row, path) => path.split(".").reduce((value, key) => value?.[key], row);
 function matches(row, filter) {
   return Object.entries(filter).every(([key, expected]) => {
+    if (key === "$or") return expected.some((condition) => matches(row, condition));
     const value = pathValue(row, key);
+    if (expected instanceof RegExp) return expected.test(value ?? "");
     if (expected && typeof expected === "object") {
       if ("$ne" in expected) return value !== expected.$ne;
-      if ("$lt" in expected) return value < expected.$lt;
       if ("$in" in expected) return expected.$in.includes(value);
+      if ("$gte" in expected && !(value >= expected.$gte)) return false;
+      if ("$lt" in expected && !(value < expected.$lt)) return false;
+      if ("$gte" in expected || "$lt" in expected) return true;
     }
     return expected === null ? value == null : value === expected;
   });
@@ -44,6 +51,12 @@ function collection() {
   }
   const expression = (row, value) => {
     if (typeof value === "string" && value.startsWith("$")) return pathValue(row, value.slice(1));
+    if (value && typeof value === "object" && "$ifNull" in value) {
+      const [candidate, fallback] = value.$ifNull;
+      return expression(row, candidate) ?? expression(row, fallback);
+    }
+    if (value && typeof value === "object" && "$size" in value) return expression(row, value.$size).length;
+    if (Array.isArray(value)) return value.map((item) => expression(row, item));
     if (value && typeof value === "object")
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expression(row, item)]));
     return value;
@@ -106,6 +119,19 @@ function collection() {
       let rows = clone(store.rows);
       for (const stage of pipeline) {
         if (stage.$match) rows = rows.filter((row) => matches(row, stage.$match));
+        if (stage.$lookup)
+          rows = rows.map((row) => ({
+            ...row,
+            [stage.$lookup.as]: clone(
+              exams.rows.filter(
+                (exam) => pathValue(row, stage.$lookup.localField) === pathValue(exam, stage.$lookup.foreignField),
+              ),
+            ),
+          }));
+        if (stage.$unwind) {
+          const field = stage.$unwind.slice(1);
+          rows = rows.flatMap((row) => row[field].map((item) => ({ ...row, [field]: item })));
+        }
         if (stage.$group) {
           const groups = new Map();
           for (const row of rows) {
@@ -129,6 +155,7 @@ function collection() {
 }
 const rules = load("src/lib/dashboard/mcq-exams.ts");
 const exams = collection(),
+  batches = collection(),
   accounts = collection(),
   attempts = collection();
 const service = load("src/lib/services/mcq-exams.ts", {
@@ -137,6 +164,7 @@ const service = load("src/lib/services/mcq-exams.ts", {
   "@/lib/models/mcq-exams": {
     ensureMcqIndexes: async () => {},
     mcqExamsCollection: () => exams,
+    mcqBatchesCollection: () => batches,
     mcqAccountsCollection: () => accounts,
     mcqAttemptsCollection: () => attempts,
   },
@@ -193,6 +221,140 @@ async function finish(exam, token, registration = register()) {
       value.questions[0].marks = marks;
       assert.throws(() => rules.validateMcqExam(value), { status: 400 });
     }
+  });
+  await check("existing quizzes remain unassigned until a real batch is created", async () => {
+    const legacy = await service.saveMcqExam(input(1));
+    const result = await finish(legacy, "legacy-unassigned");
+    const listing = await service.listMcqBatches(1);
+    assert.equal(listing.total, 0);
+    assert.equal(listing.unassigned, 1);
+    assert.equal((await service.getMcqExam(legacy.id)).batchId, null);
+    assert.equal((await service.mcqExamResult(legacy.id, result.id)).id, result.id);
+    assert.deepEqual(await service.mcqBatchOptions(), []);
+  });
+  await check("batches group many quizzes and their completed results without changing quiz links", async () => {
+    const firstBatch = await service.saveMcqBatch({ title: "Batch One" });
+    const secondBatch = await service.saveMcqBatch({ title: "Batch Two" });
+    const firstQuiz = await service.saveMcqExam(input(2));
+    const secondQuiz = await service.saveMcqExam({ ...input(1), batchId: firstBatch.id });
+    const original = await finish(firstQuiz, "batch-result-a", register("01711111111", "Same student"));
+    await finish(secondQuiz, "batch-result-b", register("01711111111", "Same student"));
+    await finish(secondQuiz, "batch-result-c", register("01811111111", "Another student"));
+    const assigned = await service.assignMcqExam(firstQuiz.id, firstBatch.id);
+    assert.equal(assigned.slug, firstQuiz.slug);
+    assert.equal((await service.mcqExamResult(firstQuiz.id, original.id)).score, original.score);
+    const overview = await service.listMcqBatches(1);
+    const group = overview.items.find((item) => item.id === firstBatch.id);
+    assert.equal(group.quizCount, 2);
+    assert.equal(group.questionCount, 3);
+    assert.equal(group.students, 2);
+    assert.equal(group.completedAttempts, 3);
+    assert.equal((await service.listMcqExams(1, firstBatch.id)).total, 2);
+    const results = await service.mcqExamResults(undefined, 1, { batchId: firstBatch.id });
+    assert.equal(results.total, 3);
+    assert.equal(results.participants, 2);
+    assert.ok(results.items.every((item) => item.batchTitle === "Batch One"));
+    await service.assignMcqExam(firstQuiz.id, secondBatch.id);
+    assert.equal((await service.mcqExamResults(undefined, 1, { batchId: firstBatch.id })).total, 2);
+    assert.equal((await service.mcqExamResults(undefined, 1, { batchId: secondBatch.id })).items[0].id, original.id);
+    assert.equal((await service.getMcqExam(firstQuiz.id)).slug, firstQuiz.slug);
+    await assert.rejects(() => service.assignMcqExam(firstQuiz.id, "missing-batch"), { status: 404 });
+    assert.equal((await service.getMcqExam(firstQuiz.id)).batchId, secondBatch.id);
+  });
+  await check("a batch can contain more than one page of practice quizzes", async () => {
+    const batch = await service.saveMcqBatch({ title: "Many quizzes" });
+    try {
+      for (let index = 0; index < 53; index++)
+        await service.saveMcqExam({ ...input(1), title: `Quiz ${index}`, batchId: batch.id });
+      const pages = await Promise.all([1, 2, 3].map((page) => service.listMcqExams(page, batch.id)));
+      assert.deepEqual(
+        pages.map((page) => page.items.length),
+        [25, 25, 3],
+      );
+      assert.ok(pages.every((page) => page.total === 53));
+      assert.equal(new Set(pages.flatMap((page) => page.items.map((item) => item.id))).size, 53);
+    } finally {
+      exams.rows = exams.rows.filter((exam) => exam.batchId !== batch.id);
+      batches.rows = batches.rows.filter((item) => item.id !== batch.id);
+    }
+  });
+  await check(
+    "batch status keeps old exams open, permits empty drafts, and prevents empty running batches",
+    async () => {
+      assert.equal(rules.mcqExamStatus(), "running");
+      assert.equal(rules.validateMcqExam({ ...input(0), status: "draft" }).questions.length, 0);
+      for (const status of ["running", "closed", "invalid"])
+        assert.throws(() => rules.validateMcqExam({ ...input(0), status }), { status: 400 });
+      const draft = await service.saveMcqExam({ ...input(0), status: "draft" });
+      assert.equal((await service.publicMcqExam(draft.slug, "draft-guest")).status, "draft");
+      await assert.rejects(() => service.startMcqExam(draft.slug, "draft-guest", register()), { status: 403 });
+      assert.equal(accounts.rows.filter((account) => account.examId === draft.id).length, 0);
+    },
+  );
+  await check("closing a batch blocks new attempts while existing attempts and results remain available", async () => {
+    const exam = await service.saveMcqExam(input());
+    const registration = register();
+    const started = await service.startMcqExam(exam.slug, "closed-batch", registration);
+    await service.saveMcqExam({ ...input(), status: "closed" }, exam.id);
+    assert.equal((await service.getMcqExam(exam.id)).slug, exam.slug);
+    assert.equal((await service.publicMcqExam(exam.slug, "closed-batch")).status, "closed");
+    assert.equal((await service.startMcqExam(exam.slug, "closed-batch", registration)).attempt.id, started.attempt.id);
+    await assert.rejects(() => service.startMcqExam(exam.slug, "new-closed", register("01812345678")), { status: 403 });
+    let state = started;
+    while (state.status === "in-progress") {
+      state = await service.answerMcqQuestion(exam.slug, "closed-batch", {
+        attemptId: state.attempt.id,
+        questionIndex: state.attempt.questionIndex,
+        answer: state.attempt.questionIndex % 2,
+      });
+    }
+    assert.equal((await service.mcqExamResult(exam.id, state.result.id)).score, 4);
+    await service.saveMcqExam(input(), exam.id);
+    assert.equal((await service.getMcqExam(exam.id)).status, "closed");
+    await service.saveMcqExam({ ...input(), status: "running" }, exam.id);
+    assert.equal((await service.startMcqExam(exam.slug, "reopened", register("01812345678"))).status, "in-progress");
+  });
+  await check("a batch closed during registration releases the reserved attempt", async () => {
+    const exam = await service.saveMcqExam(input());
+    const original = accounts.findOneAndUpdate;
+    accounts.findOneAndUpdate = async (...args) => {
+      const result = await original(...args);
+      if (result?.examId === exam.id && args[0].used) exams.rows.find((row) => row.id === exam.id).status = "closed";
+      return result;
+    };
+    try {
+      await assert.rejects(() => service.startMcqExam(exam.slug, "closing-race", register()), { status: 403 });
+      const account = accounts.rows.find((row) => row.examId === exam.id);
+      assert.equal(account.used, 0);
+      assert.equal(account.activeAttemptId, null);
+      assert.ok(!attempts.rows.some((row) => row.examId === exam.id));
+    } finally {
+      accounts.findOneAndUpdate = original;
+    }
+  });
+  await check("all-batch result filters use literal search and Bangladesh calendar dates", async () => {
+    const originalNow = now;
+    const first = await service.saveMcqExam(input(1));
+    const second = await service.saveMcqExam(input(1));
+    now = Date.parse("2026-11-11T17:59:00.000Z");
+    const before = await finish(first, "filter-before", register("01912345678", "Boundary.* First"));
+    now = Date.parse("2026-11-11T18:00:00.000Z");
+    const after = await finish(second, "filter-after", register("01912345678", "Boundary.* Second"));
+    const all = await service.mcqExamResults(undefined, 1, { q: "Boundary.*" });
+    assert.equal(all.total, 2);
+    assert.equal(all.participants, 1);
+    assert.deepEqual(new Set(all.items.map((item) => item.id)), new Set([before.id, after.id]));
+    const day = await service.mcqExamResults(undefined, 1, { q: "Boundary.*", from: "2026-11-12", to: "2026-11-12" });
+    assert.deepEqual(
+      day.items.map((item) => item.id),
+      [after.id],
+    );
+    assert.equal((await service.mcqExamResults(first.id, 1, { q: "01912345678" })).total, 1);
+    await assert.rejects(() => service.mcqExamResults(undefined, 1, { from: "2026-02-30" }), { status: 400 });
+    await assert.rejects(() => service.mcqExamResults(undefined, 1, { from: "2026-11-13", to: "2026-11-12" }), {
+      status: 400,
+    });
+    now = originalNow;
   });
   await check(
     "weighted marks are saved, exposed without answer keys, and graded from the immutable attempt",
@@ -277,18 +439,20 @@ async function finish(exam, token, registration = register()) {
     },
   );
   await check("the question editor shows editable marks and the correct examination total", async () => {
-    const React = require("react");
-    const { renderToStaticMarkup } = require("react-dom/server");
     const editor = load("src/components/mcq/McqExamEditor.tsx", {
       "@/components/ui/global-toast": { toast: {} },
+      "@/components/ui/loading-state": loading,
       "@/lib/dashboard/mcq-exams": rules,
       "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
         useSaveMcqExamMutation: () => [() => {}, { isLoading: false }],
+        useGetMcqBatchOptionsQuery: () => ({ currentData: [] }),
       },
       "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
     }).default;
     const createHtml = renderToStaticMarkup(React.createElement(editor, { onClose: () => {} }));
-    assert.match(createHtml, /aria-label="Marks for question 1"[^>]*value="2"/);
+    assert.match(createHtml, /value="draft" selected=""/);
+    assert.ok(createHtml.includes("New question"));
+    assert.ok(createHtml.includes("Add existing questions"));
     const value = input();
     value.questions[0].marks = 2.5;
     value.questions[1].marks = 4;
@@ -572,41 +736,72 @@ async function finish(exam, token, registration = register()) {
     }
   });
   await check(
-    "the dashboard offers student details without loading results until requested and respects delete permissions",
+    "the dashboard defaults to the summary without loading results and respects delete permissions",
     async () => {
-      const React = require("react");
-      const { renderToStaticMarkup } = require("react-dom/server");
       const exam = await service.saveMcqExam(input());
-      const result = await finish(exam, "same-window");
+      await finish(exam, "same-window");
       const summary = { ...exam, participants: 1, completedAttempts: 1, questionCount: 2, totalMarks: 4 };
       let allowDelete = true;
       let resultsRequested = false;
-      const page = load("src/app/dashboard/practice-quiz/page.tsx", {
+      const quizView = load("src/components/mcq/McqQuizList.tsx", {
         "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
         "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
-        "@/components/mcq/mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
-        "@/components/mcq/McqExamEditor": { default: () => null },
-        "@/components/mcq/McqResultView": { default: () => null },
         "@/components/ui/global-toast": { toast: {} },
+        "@/components/ui/loading-state": loading,
         "@/lib/dashboard/mcq-exams": rules,
+        "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
+          useDeleteMcqExamMutation: () => [() => {}, { isLoading: false }],
+          useAssignMcqExamMutation: () => [() => {}, { isLoading: false }],
+          useGetMcqExamsQuery: () => ({ currentData: { items: [summary], total: 1 } }),
+        },
+        "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+      }).default;
+      const summaryView = load("src/components/mcq/McqDashboardSummary.tsx", {
+        "@/components/ui/loading-state": loading,
+        "@/lib/dashboard/mcq-exams": rules,
+        "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
+          useGetMcqBatchesQuery: () => ({ currentData: { items: [], total: 0, unassigned: 1 } }),
+          useGetMcqBatchOptionsQuery: () => ({ currentData: [] }),
+          useGetMcqSummaryQuery: () => ({
+            currentData: {
+              batches: 1,
+              runningBatches: 1,
+              questions: 2,
+              students: 1,
+              completedAttempts: 1,
+              latestResult: null,
+              topBatches: [],
+            },
+          }),
+        },
+        "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+        "./McqQuizList": { default: quizView },
+      }).default;
+      const page = load("src/app/dashboard/practice-quiz/page.tsx", {
+        "next/link": { default: ({ children, href }) => React.createElement("a", { href }, children) },
+        "@/components/mcq/mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+        "@/components/ui/loading-state": loading,
+        "@/components/mcq/McqBatchDialog": { default: () => null },
+        "@/components/mcq/McqDashboardSummary": { default: summaryView },
+        "@/components/mcq/McqExamEditor": { default: () => null },
+        "@/components/mcq/McqResults": {
+          default: () => {
+            resultsRequested = true;
+            return null;
+          },
+        },
         "@/lib/dashboard/use-dashboard-permissions": {
           useDashboardPermissions: () => ({ can: (operation) => operation !== "delete" || allowDelete }),
         },
         "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
-          useDeleteMcqExamMutation: () => [() => {}, { isLoading: false }],
-          useDeleteMcqResultMutation: () => [() => {}, { isLoading: false }],
           useGetMcqExamQuery: () => ({}),
-          useGetMcqExamsQuery: () => ({ currentData: { items: [summary], total: 1 } }),
-          useGetMcqResultsQuery: () => {
-            resultsRequested = true;
-            return { currentData: { items: [result], total: 1, participants: 1 } };
-          },
-          useGetMcqResultQuery: () => ({}),
         },
       }).default;
       const html = renderToStaticMarkup(React.createElement(page));
-      assert.ok(html.includes("Summary dashboard"));
-      assert.ok(html.includes(`Students Details for ${exam.title}`));
+      assert.ok(html.includes("No batches yet"));
+      assert.ok(html.includes("Unassigned practice quizzes (1)"));
+      assert.ok(html.includes(`Results for ${exam.title}`));
+      assert.ok(html.includes('role="tablist"'));
       assert.ok(!html.includes("<table"));
       assert.equal(resultsRequested, false);
       assert.ok(html.includes(`Delete examination: ${exam.title}`));
@@ -616,6 +811,98 @@ async function finish(exam, token, registration = register()) {
       assert.ok(!restrictedHtml.includes("Delete result for"));
     },
   );
+  await check("the results tab displays the selected batch, filters, and permission-aware actions", async () => {
+    const batch = await service.saveMcqBatch({ title: "Result Batch" });
+    const exam = await service.saveMcqExam({ ...input(), batchId: batch.id });
+    const result = await finish(exam, "results-view");
+    let query;
+    const Results = load("src/components/mcq/McqResults.tsx", {
+      "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
+      "@/components/ui/global-toast": { toast: {} },
+      "@/components/ui/loading-state": loading,
+      "@/lib/dashboard/mcq-exams": rules,
+      "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
+        useDeleteMcqResultMutation: () => [() => {}, { isLoading: false }],
+        useGetMcqBatchOptionsQuery: () => ({ currentData: [{ id: batch.id, title: batch.title }] }),
+        useGetMcqQuizOptionsQuery: () => ({ currentData: [{ id: exam.id, title: exam.title, batchId: batch.id }] }),
+        useGetMcqResultsQuery: (filters) => {
+          query = filters;
+          return { currentData: { items: [result], total: 1, participants: 1 } };
+        },
+        useGetMcqResultQuery: (_params, options) => {
+          assert.equal(options.skip, true);
+          return {};
+        },
+      },
+      "./McqResultView": { default: () => null },
+      "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+    }).default;
+    const html = renderToStaticMarkup(React.createElement(Results, { initialBatch: batch.id, canDelete: true }));
+    assert.equal(query.batchId, batch.id);
+    assert.ok(html.includes(`value="${batch.id}" selected="">${batch.title}`));
+    assert.ok(html.includes(`value="${exam.id}">${exam.title}`));
+    assert.ok(html.includes("Student or mobile"));
+    assert.ok(html.includes("Completed (BD)"));
+    assert.ok(html.includes(`View result for ${result.studentName}`));
+    assert.ok(html.includes(`Delete result for ${result.studentName}`));
+    const restricted = renderToStaticMarkup(React.createElement(Results, { initialBatch: batch.id, canDelete: false }));
+    assert.ok(!restricted.includes("Delete result for"));
+  });
+  await check("each batch card shows quiz, question, and completed-student totals", async () => {
+    const batch = {
+      id: "group",
+      title: "Batch One",
+      quizCount: 2,
+      questionCount: 3,
+      students: 2,
+      completedAttempts: 4,
+    };
+    const Summary = load("src/components/mcq/McqDashboardSummary.tsx", {
+      "@/components/ui/loading-state": loading,
+      "@/lib/dashboard/mcq-exams": rules,
+      "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
+        useGetMcqBatchesQuery: () => ({ currentData: { items: [batch], total: 1, unassigned: 0 } }),
+        useGetMcqBatchOptionsQuery: () => ({ currentData: [batch] }),
+        useGetMcqSummaryQuery: () => ({ currentData: { latestResult: null, topBatches: [] } }),
+      },
+      "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+      "./McqQuizList": { default: () => null },
+    }).default;
+    const html = renderToStaticMarkup(
+      React.createElement(Summary, {
+        canCreate: true,
+        canDelete: true,
+        canUpdate: true,
+        onEdit: () => {},
+        onNewQuiz: () => {},
+        onEditBatch: () => {},
+        onResults: () => {},
+      }),
+    );
+    assert.ok(html.includes("Batch One"));
+    assert.match(html, /2<\/strong> practice quizzes/);
+    assert.match(html, /3<\/strong> questions/);
+    assert.match(html, /2<\/strong> students completed/);
+    assert.ok(!html.toLowerCase().includes("attendance"));
+  });
+  await check("the page uses the shared loading state while permissions are loading", async () => {
+    const Page = load("src/app/dashboard/practice-quiz/page.tsx", {
+      "next/link": { default: () => null },
+      "@/components/mcq/mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+      "@/components/mcq/McqBatchDialog": { default: () => null },
+      "@/components/mcq/McqDashboardSummary": { default: () => null },
+      "@/components/mcq/McqExamEditor": { default: () => null },
+      "@/components/mcq/McqResults": { default: () => null },
+      "@/components/ui/loading-state": loading,
+      "@/lib/dashboard/use-dashboard-permissions": {
+        useDashboardPermissions: () => ({ isSessionPending: true, can: () => false }),
+      },
+      "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": { useGetMcqExamQuery: () => ({}) },
+    }).default;
+    const html = renderToStaticMarkup(React.createElement(Page));
+    assert.ok(html.includes('role="status"'));
+    assert.ok(!html.includes("Read permission"));
+  });
   await check("the delete endpoint validates its exam ID and returns cascade cleanup results", async () => {
     let removedId = null;
     const routes = load("src/app/api/dashboard/mcq/v1/route.ts", {
@@ -637,6 +924,88 @@ async function finish(exam, token, registration = register()) {
     const response = await routes.DELETE(new Request("http://local?id=exam-to-delete", { method: "DELETE" }));
     assert.equal(removedId, "exam-to-delete");
     assert.deepEqual(await response.json(), { ok: true, deletedAttempts: 2, deletedStudents: 1 });
+  });
+  await check(
+    "dashboard GET routes pass batch, question-bank, and result filters to the protected services",
+    async () => {
+      const calls = [];
+      const routes = load("src/app/api/dashboard/mcq/v1/route.ts", {
+        "@/app/api/lib/mcq-exam-access": {
+          authorizeMcqAdmin: async () => null,
+          mcqJson: (value, status = 200) => Response.json(value, { status }),
+          mcqError: (error) => Response.json({ error: error.message }, { status: error.status ?? 500 }),
+          mcqPage: (value) => Number(value || 1),
+        },
+        "@/lib/dashboard/mcq-exams": rules,
+        "@/lib/services/mcq-exams": {
+          mcqDashboardSummary: async () => {
+            calls.push(["summary"]);
+            return {};
+          },
+          mcqBatchOptions: async () => {
+            calls.push(["options"]);
+            return [];
+          },
+          mcqQuestionBank: async (filters) => {
+            calls.push(["bank", filters]);
+            return {};
+          },
+          mcqExamResults: async (...args) => {
+            calls.push(["results", ...args]);
+            return {};
+          },
+        },
+      });
+      for (const query of [
+        "summary=true",
+        "options=true",
+        "bank=true&id=batch-a&excludeId=batch-b&status=running&q=math&page=2",
+        "results=true&q=student&from=2026-11-01&to=2026-11-30&page=3",
+      ])
+        assert.equal((await routes.GET(new Request(`http://local?${query}`))).status, 200);
+      assert.deepEqual(calls, [
+        ["summary"],
+        ["options"],
+        ["bank", { id: "batch-a", excludeId: "batch-b", status: "running", q: "math", page: 2 }],
+        ["results", undefined, 3, { q: "student", from: "2026-11-01", to: "2026-11-30", batchId: undefined }],
+      ]);
+    },
+  );
+  await check("batch creation and quiz assignment use the protected API routes", async () => {
+    const calls = [];
+    const routes = load("src/app/api/dashboard/mcq/v1/route.ts", {
+      "@/app/api/lib/mcq-exam-access": {
+        authorizeMcqAdmin: async () => null,
+        mcqJson: (value, status = 200) => Response.json(value, { status }),
+        mcqError: (error) => Response.json({ error: error.message }, { status: error.status ?? 500 }),
+      },
+      "@/lib/dashboard/mcq-exams": rules,
+      "@/lib/services/mcq-exams": {
+        saveMcqBatch: async (body, id) => {
+          calls.push(["batch", body, id]);
+          return { ok: true };
+        },
+        assignMcqExam: async (id, batchId) => {
+          calls.push(["assign", id, batchId]);
+          return { ok: true };
+        },
+      },
+    });
+    const request = (query, method, body) =>
+      new Request(`http://local?${query}`, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    assert.equal((await routes.POST(request("batches=true", "POST", { title: "Batch One" }))).status, 201);
+    assert.equal((await routes.PATCH(request("batches=true", "PATCH", { id: "b1", title: "New name" }))).status, 200);
+    assert.equal((await routes.PATCH(request("assignment=true", "PATCH", { id: "q1", batchId: "b1" }))).status, 200);
+    assert.equal((await routes.PATCH(request("assignment=true", "PATCH", { id: "q1" }))).status, 400);
+    assert.deepEqual(calls, [
+      ["batch", { title: "Batch One" }, undefined],
+      ["batch", { id: "b1", title: "New name" }, "b1"],
+      ["assign", "q1", "b1"],
+    ]);
   });
   await check(
     "deleting one student result preserves the exam and other results and updates summary counts",
