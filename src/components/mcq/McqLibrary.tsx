@@ -1,0 +1,120 @@
+﻿/*
+|-----------------------------------------
+| setting up McqLibrary.tsx for the App
+| @author: Toufiquer Rahman<toufiquer.0@gmail.com>
+| @copyright: Toufiquer, 9 December, 2026
+|-----------------------------------------
+*/
+
+"use client";
+
+import { Copy, Eye, Pencil, Trash2 } from "lucide-react";
+import { useState } from "react";
+
+import { useConfirmDelete } from "@/components/confirm-delete-provider";
+import { toast } from "@/components/ui/global-toast";
+import type { McqExamKind, McqExamSummary } from "@/lib/dashboard/mcq-exams";
+import { useDeleteMcqExamMutation, useGetMcqExamsQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
+
+import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
+
+export default function McqLibrary({
+  kind,
+  canUpdate,
+  canDelete,
+  onEdit,
+  onView,
+}: {
+  kind: McqExamKind;
+  canUpdate: boolean;
+  canDelete: boolean;
+  onEdit: (id: string) => void;
+  onView: (id: string) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const query = useGetMcqExamsQuery({ page, kind });
+  const [remove, removing] = useDeleteMcqExamMutation();
+  const confirm = useConfirmDelete();
+  const label = kind === "monthly" ? "monthly test" : "practice quiz";
+  async function destroy(item: McqExamSummary) {
+    if (
+      !(await confirm(
+        `Delete "${item.title}"? This permanently deletes its registrations, attempts and results across all batches.`,
+      ))
+    )
+      return;
+    try {
+      await remove(item.id).unwrap();
+      if (query.currentData?.items.length === 1 && page > 1) setPage(page - 1);
+      toast.success("Assessment deleted.");
+    } catch (error) {
+      toast.error(mcqApiError(error));
+    }
+  }
+  async function copy(slug: string) {
+    try {
+      await navigator.clipboard.writeText(new URL(`/mcq/${slug}`, window.location.origin).href);
+      toast.success("Link copied.");
+    } catch {
+      toast.error("Unable to copy the link.");
+    }
+  }
+  return (
+    <div className="space-y-3">
+      {query.error && <McqError error={query.error} retry={() => void query.refetch()} />}
+      {query.isFetching && !query.currentData && <p className="p-6 text-sm text-stone-500">Loading assessments…</p>}
+      {!query.isFetching && !query.error && !query.currentData?.items.length && (
+        <div className="rounded-xl border border-dashed border-[#dfcfb3] bg-[#fffdfa] p-10 text-center text-sm text-stone-500">
+          No {label}s yet. Create one to get started.
+        </div>
+      )}
+      {query.currentData?.items.map((item) => (
+        <article
+          key={item.id}
+          className="flex flex-wrap items-center gap-4 rounded-xl border border-[#eadfca] bg-white p-4 shadow-sm sm:p-5"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="break-words font-semibold text-stone-900">{item.title}</h3>
+              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium capitalize text-amber-800">
+                {item.status}
+              </span>
+              <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600">
+                {item.batchIds?.length
+                  ? `${item.batchIds.length} batch${item.batchIds.length === 1 ? "" : "es"}`
+                  : "Unassigned"}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-stone-500">
+              {item.questionCount} questions · {item.totalMarks} marks · {item.participants} participants
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="secondary-button" onClick={() => onView(item.id)} type="button">
+              <Eye className="h-4 w-4" /> View
+            </button>
+            {canUpdate && (
+              <button className="secondary-button" onClick={() => onEdit(item.id)} type="button">
+                <Pencil className="h-4 w-4" /> Edit
+              </button>
+            )}
+            <button className="secondary-button" onClick={() => void copy(item.slug)} type="button">
+              <Copy className="h-4 w-4" /> Copy link
+            </button>
+            {canDelete && (
+              <button
+                className="secondary-button text-red-700"
+                disabled={removing.isLoading}
+                onClick={() => void destroy(item)}
+                type="button"
+              >
+                <Trash2 className="h-4 w-4" /> Delete
+              </button>
+            )}
+          </div>
+        </article>
+      ))}
+      <McqPagination page={page} pageSize={25} total={query.currentData?.total ?? 0} onChange={setPage} />
+    </div>
+  );
+}

@@ -5,12 +5,14 @@
 */
 
 import { authorizeMcqAdmin, mcqError, mcqJson, mcqPage } from "@/app/api/lib/mcq-exam-access";
-import { McqExamError, type McqExamStatus } from "@/lib/dashboard/mcq-exams";
+import { McqExamError, type McqExamKind, type McqExamStatus } from "@/lib/dashboard/mcq-exams";
 import {
   assignMcqExam,
   deleteMcqExam,
   deleteMcqExamResult,
   getMcqExam,
+  getMcqStudentReport,
+  listMcqStudents,
   listMcqExams,
   listMcqBatches,
   mcqBatchOptions,
@@ -29,6 +31,14 @@ export async function GET(request: Request) {
     if (denied) return denied;
     const params = new URL(request.url).searchParams;
     const id = params.get("id");
+    if (params.get("students") === "true") {
+      const mobile = params.get("mobile");
+      return mcqJson(
+        mobile
+          ? await getMcqStudentReport(mobile)
+          : await listMcqStudents(mcqPage(params.get("page")), params.get("q") || undefined),
+      );
+    }
     if (params.get("summary") === "true") return mcqJson(await mcqDashboardSummary());
     if (params.get("batches") === "true") return mcqJson(await listMcqBatches(mcqPage(params.get("page"))));
     if (params.get("options") === "true") return mcqJson(await mcqBatchOptions());
@@ -56,7 +66,14 @@ export async function GET(request: Request) {
           batchId: params.get("batchId") || undefined,
         }),
       );
-    if (!id) return mcqJson(await listMcqExams(mcqPage(params.get("page")), params.get("batchId") || undefined));
+    if (!id)
+      return mcqJson(
+        await listMcqExams(
+          mcqPage(params.get("page")),
+          params.get("batchId") || undefined,
+          (params.get("kind") || undefined) as McqExamKind | undefined,
+        ),
+      );
     return mcqJson(await getMcqExam(id));
   } catch (error) {
     return mcqError(error);
@@ -76,7 +93,9 @@ async function save(request: Request, editing: boolean) {
     if (params.get("assignment") === "true") {
       if (!editing || typeof body?.id !== "string" || (body.batchId !== null && typeof body.batchId !== "string"))
         throw new McqExamError(400, "Provide a practice quiz and batch.");
-      return mcqJson(await assignMcqExam(body.id, body.batchId));
+      if (body.action !== undefined && body.action !== "add" && body.action !== "remove")
+        throw new McqExamError(400, "Invalid assignment action.");
+      return mcqJson(await assignMcqExam(body.id, body.batchId, body.action));
     }
     if (editing && (typeof body?.id !== "string" || !body.id))
       throw new McqExamError(400, "Provide an examination ID.");

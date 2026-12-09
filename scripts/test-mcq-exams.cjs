@@ -27,13 +27,15 @@ function matches(row, filter) {
     const value = pathValue(row, key);
     if (expected instanceof RegExp) return expected.test(value ?? "");
     if (expected && typeof expected === "object") {
+      if ("$regex" in expected) return new RegExp(expected.$regex, expected.$options ?? "").test(value ?? "");
       if ("$ne" in expected) return value !== expected.$ne;
       if ("$in" in expected) return expected.$in.includes(value);
+      if ("$gt" in expected) return value > expected.$gt;
       if ("$gte" in expected && !(value >= expected.$gte)) return false;
       if ("$lt" in expected && !(value < expected.$lt)) return false;
       if ("$gte" in expected || "$lt" in expected) return true;
     }
-    return expected === null ? value == null : value === expected;
+    return expected === null ? value == null : Array.isArray(value) ? value.includes(expected) : value === expected;
   });
 }
 function collection() {
@@ -49,11 +51,30 @@ function collection() {
     for (const [key, amount] of Object.entries(changes.$inc ?? {})) row[key] = (row[key] ?? 0) + amount;
     return clone(row);
   }
-  const expression = (row, value) => {
+  const expression = (row, value, vars = {}) => {
+    if (typeof value === "string" && value.startsWith("$$")) return pathValue(vars, value.slice(2));
     if (typeof value === "string" && value.startsWith("$")) return pathValue(row, value.slice(1));
+    if (value && typeof value === "object" && "$eq" in value)
+      return expression(row, value.$eq[0], vars) === expression(row, value.$eq[1], vars);
+    if (value && typeof value === "object" && "$cond" in value) {
+      const [condition, yes, no] = value.$cond;
+      return expression(row, expression(row, condition, vars) ? yes : no, vars);
+    }
+    if (value && typeof value === "object" && "$map" in value) {
+      const map = value.$map;
+      return expression(row, map.input, vars).map((item) => expression(row, map.in, { ...vars, [map.as]: item }));
+    }
+    if (value && typeof value === "object" && "$sum" in value)
+      return expression(row, value.$sum, vars).reduce((a, b) => a + b, 0);
+    if (value && typeof value === "object" && "$divide" in value) {
+      const [a, b] = value.$divide.map((v) => expression(row, v, vars));
+      return a / b;
+    }
+    if (value && typeof value === "object" && "$multiply" in value)
+      return value.$multiply.map((v) => expression(row, v, vars)).reduce((a, b) => a * b, 1);
     if (value && typeof value === "object" && "$ifNull" in value) {
       const [candidate, fallback] = value.$ifNull;
-      return expression(row, candidate) ?? expression(row, fallback);
+      return expression(row, candidate, vars) ?? expression(row, fallback, vars);
     }
     if (value && typeof value === "object" && "$size" in value) return expression(row, value.$size).length;
     if (Array.isArray(value)) return value.map((item) => expression(row, item));
@@ -128,6 +149,22 @@ function collection() {
               ),
             ),
           }));
+        if (stage.$addFields)
+          rows = rows.map((row) => ({
+            ...row,
+            ...Object.fromEntries(
+              Object.entries(stage.$addFields).map(([key, value]) => [key, expression(row, value)]),
+            ),
+          }));
+        if (stage.$sort)
+          rows.sort((a, b) => {
+            for (const [key, dir] of Object.entries(stage.$sort)) {
+              const av = pathValue(a, key),
+                bv = pathValue(b, key);
+              if (av !== bv) return (av > bv ? 1 : -1) * dir;
+            }
+            return 0;
+          });
         if (stage.$unwind) {
           const field = stage.$unwind.slice(1);
           rows = rows.flatMap((row) => row[field].map((item) => ({ ...row, [field]: item })));
@@ -140,14 +177,42 @@ function collection() {
             const target = groups.get(key) ?? { _id };
             for (const [field, accumulator] of Object.entries(stage.$group))
               if (field !== "_id") {
-                assert.ok("$sum" in accumulator);
-                target[field] = (target[field] ?? 0) + expression(row, accumulator.$sum);
+                if ("$sum" in accumulator) target[field] = (target[field] ?? 0) + expression(row, accumulator.$sum);
+                else if ("$first" in accumulator) {
+                  if (!(field in target)) target[field] = expression(row, accumulator.$first);
+                } else if ("$avg" in accumulator) {
+                  const values = target[`__${field}`] ?? [];
+                  values.push(expression(row, accumulator.$avg));
+                  target[`__${field}`] = values;
+                  target[field] = values.reduce((a, b) => a + b, 0) / values.length;
+                } else if ("$addToSet" in accumulator) {
+                  const values = target[field] ?? [];
+                  const value = expression(row, accumulator.$addToSet);
+                  if (!values.includes(value)) values.push(value);
+                  target[field] = values;
+                } else throw new Error("Unsupported accumulator");
               }
             groups.set(key, target);
           }
           rows = [...groups.values()];
         }
         if (stage.$count) rows = rows.length ? [{ [stage.$count]: rows.length }] : [];
+        if (stage.$facet) {
+          const base = rows;
+          rows = [
+            Object.fromEntries(
+              Object.entries(stage.$facet).map(([key, stages]) => {
+                let subset = base;
+                for (const part of stages) {
+                  if (part.$skip !== undefined) subset = subset.slice(part.$skip);
+                  if (part.$limit !== undefined) subset = subset.slice(0, part.$limit);
+                  if (part.$count) subset = subset.length ? [{ [part.$count]: subset.length }] : [];
+                }
+                return [key, subset];
+              }),
+            ),
+          ];
+        }
       }
       return { toArray: async () => rows };
     },
@@ -260,6 +325,118 @@ async function finish(exam, token, registration = register()) {
     assert.equal((await service.getMcqExam(firstQuiz.id)).slug, firstQuiz.slug);
     await assert.rejects(() => service.assignMcqExam(firstQuiz.id, "missing-batch"), { status: 404 });
     assert.equal((await service.getMcqExam(firstQuiz.id)).batchId, secondBatch.id);
+  });
+  await check("monthly tests and practice quizzes can be shared across batches", async () => {
+    const a = await service.saveMcqBatch({ title: "Shared A" });
+    const b = await service.saveMcqBatch({ title: "Shared B" });
+    const monthly = await service.saveMcqExam({ ...input(1), kind: "monthly" });
+    assert.deepEqual(monthly.batchIds, []);
+    await service.assignMcqExam(monthly.id, a.id, "add");
+    await service.assignMcqExam(monthly.id, b.id, "add");
+    await finish(monthly, "shared-monthly", register("01611111111", "Shared Student"));
+    const sharedCards = (await service.listMcqBatches(1)).items.filter((item) => [a.id, b.id].includes(item.id));
+    assert.ok(
+      sharedCards.every(
+        (item) => item.students === 1 && item.topStudent?.name === "Shared Student" && item.topStudent?.average === 100,
+      ),
+    );
+    assert.deepEqual((await service.getMcqExam(monthly.id)).batchIds, [a.id, b.id]);
+    assert.ok((await service.listMcqExams(1, b.id, "monthly")).items.some((item) => item.id === monthly.id));
+    assert.ok(!(await service.listMcqExams(1, b.id, "practice")).items.some((item) => item.id === monthly.id));
+    await service.assignMcqExam(monthly.id, a.id, "remove");
+    assert.deepEqual((await service.getMcqExam(monthly.id)).batchIds, [b.id]);
+    assert.equal((await service.getMcqExam(monthly.id)).batchId, b.id);
+    await service.assignMcqExam(monthly.id, b.id, "remove");
+    assert.equal((await service.getMcqExam(monthly.id)).batchId, null);
+  });
+  await check("student directory paginates and reports every completed attempt for the exact mobile", async () => {
+    const exam = await service.saveMcqExam({ ...input(1), kind: "monthly" });
+    const result = await finish(exam, "student-report", register("01622222222", "Report Student"));
+    const template = clone(attempts.rows.find((row) => row._id === result.id));
+    const snapshot = clone(attempts.rows);
+    try {
+      for (let i = 0; i < 55; i++) attempts.rows.push({ ...clone(template), _id: "extra-" + i });
+      for (let i = 0; i < 27; i++)
+        attempts.rows.push({
+          ...clone(template),
+          _id: "student-" + i,
+          mobile: "01234567" + String(i).padStart(3, "0"),
+          studentName: "Directory " + i,
+          status: "in-progress",
+          submittedAt: null,
+        });
+      const directory = await service.listMcqStudents(1, "Directory");
+      const next = await service.listMcqStudents(2, "Directory");
+      assert.equal(directory.total, 27);
+      assert.equal(directory.items.length, 25);
+      assert.equal(next.items.length, 2);
+      assert.equal(directory.items[0].completedAttempts, 0);
+      const report = await service.getMcqStudentReport("01622222222");
+      assert.equal(report.results.length, 56);
+      assert.ok(report.results.every((item) => item.mobile === "01622222222" && item.kind === "monthly"));
+      await assert.rejects(() => service.getMcqStudentReport("invalid"), { status: 400 });
+      await assert.rejects(() => service.getMcqStudentReport("01699999999"), { status: 404 });
+    } finally {
+      attempts.rows = snapshot;
+    }
+  });
+  await check("student PDF contains every result over multiple pages", async () => {
+    const drawn = [];
+    let pages = 1;
+    let saved = "";
+    const context = {
+      fillRect() {},
+      drawImage() {},
+      fillText(value) {
+        drawn.push(value);
+      },
+      measureText(value) {
+        return { width: value.length * 10 };
+      },
+    };
+    const previousDocument = global.document;
+    global.document = {
+      fonts: { ready: Promise.resolve() },
+      createElement: () => ({ getContext: () => context, toDataURL: () => "data:image/jpeg;base64,AA==" }),
+    };
+    class Pdf {
+      addPage() {
+        pages++;
+      }
+      addImage() {}
+      save(name) {
+        saved = name;
+      }
+    }
+    try {
+      const reports = load("src/lib/dashboard/mcq-student-report.ts", {
+        jspdf: { jsPDF: Pdf },
+        "./exam-marksheet": { marksheetLogo: async () => ({ width: 100, height: 40 }) },
+        "./mcq-exams": rules,
+      });
+      const results = Array.from({ length: 55 }, (_, index) => ({
+        id: "result-" + index,
+        examId: "exam-" + index,
+        examTitle: "Assessment " + index,
+        studentName: "Report Student",
+        mobile: "01622222222",
+        attemptNumber: 1,
+        startedAt: "2026-11-11T06:00:00.000Z",
+        submittedAt: "2026-11-11T07:00:00.000Z",
+        score: 1,
+        totalMarks: 2,
+        totalTimeMs: 12000,
+        kind: index % 2 ? "practice" : "monthly",
+      }));
+      const report = { mobile: "01622222222", name: "Report Student", results };
+      assert.equal(reports.studentReportAverage(report), 50);
+      await reports.downloadMcqStudentReport(report);
+      assert.ok(pages > 1);
+      assert.ok(results.every((result) => drawn.includes(result.examTitle)));
+      assert.equal(saved, "student-report-01622222222.pdf");
+    } finally {
+      global.document = previousDocument;
+    }
   });
   await check("a batch can contain more than one page of practice quizzes", async () => {
     const batch = await service.saveMcqBatch({ title: "Many quizzes" });
@@ -757,11 +934,14 @@ async function finish(exam, token, registration = register()) {
         "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
       }).default;
       const summaryView = load("src/components/mcq/McqDashboardSummary.tsx", {
+        "@/components/ui/global-toast": { toast: {} },
         "@/components/ui/loading-state": loading,
         "@/lib/dashboard/mcq-exams": rules,
         "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
           useGetMcqBatchesQuery: () => ({ currentData: { items: [], total: 0, unassigned: 1 } }),
           useGetMcqBatchOptionsQuery: () => ({ currentData: [] }),
+          useGetMcqQuizOptionsQuery: () => ({ currentData: [] }),
+          useAssignMcqExamMutation: () => [() => {}, { isLoading: false }],
           useGetMcqSummaryQuery: () => ({
             currentData: {
               batches: 1,
@@ -784,6 +964,8 @@ async function finish(exam, token, registration = register()) {
         "@/components/mcq/McqBatchDialog": { default: () => null },
         "@/components/mcq/McqDashboardSummary": { default: summaryView },
         "@/components/mcq/McqExamEditor": { default: () => null },
+        "@/components/mcq/McqLibrary": { default: () => null },
+        "@/components/mcq/McqStudents": { default: () => null },
         "@/components/mcq/McqResults": {
           default: () => {
             resultsRequested = true;
@@ -799,12 +981,12 @@ async function finish(exam, token, registration = register()) {
       }).default;
       const html = renderToStaticMarkup(React.createElement(page));
       assert.ok(html.includes("No batches yet"));
-      assert.ok(html.includes("Unassigned practice quizzes (1)"));
-      assert.ok(html.includes(`Results for ${exam.title}`));
+      assert.ok(html.includes("Student Summary"));
+      assert.ok(html.includes("Monthly Test"));
       assert.ok(html.includes('role="tablist"'));
       assert.ok(!html.includes("<table"));
       assert.equal(resultsRequested, false);
-      assert.ok(html.includes(`Delete examination: ${exam.title}`));
+      assert.ok(html.includes("Practice Quiz"));
       allowDelete = false;
       const restrictedHtml = renderToStaticMarkup(React.createElement(page));
       assert.ok(!restrictedHtml.includes("Delete examination:"));
@@ -848,7 +1030,7 @@ async function finish(exam, token, registration = register()) {
     const restricted = renderToStaticMarkup(React.createElement(Results, { initialBatch: batch.id, canDelete: false }));
     assert.ok(!restricted.includes("Delete result for"));
   });
-  await check("each batch card shows quiz, question, and completed-student totals", async () => {
+  await check("each batch card shows participants and assessment sections", async () => {
     const batch = {
       id: "group",
       title: "Batch One",
@@ -858,11 +1040,14 @@ async function finish(exam, token, registration = register()) {
       completedAttempts: 4,
     };
     const Summary = load("src/components/mcq/McqDashboardSummary.tsx", {
+      "@/components/ui/global-toast": { toast: {} },
       "@/components/ui/loading-state": loading,
       "@/lib/dashboard/mcq-exams": rules,
       "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
         useGetMcqBatchesQuery: () => ({ currentData: { items: [batch], total: 1, unassigned: 0 } }),
         useGetMcqBatchOptionsQuery: () => ({ currentData: [batch] }),
+        useGetMcqQuizOptionsQuery: () => ({ currentData: [] }),
+        useAssignMcqExamMutation: () => [() => {}, { isLoading: false }],
         useGetMcqSummaryQuery: () => ({ currentData: { latestResult: null, topBatches: [] } }),
       },
       "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
@@ -880,10 +1065,9 @@ async function finish(exam, token, registration = register()) {
       }),
     );
     assert.ok(html.includes("Batch One"));
-    assert.match(html, /2<\/strong> practice quizzes/);
-    assert.match(html, /3<\/strong> questions/);
-    assert.match(html, /2<\/strong> students completed/);
-    assert.ok(!html.toLowerCase().includes("attendance"));
+    assert.ok(html.includes("Participants"));
+    assert.ok(html.includes("Practice quizzes"));
+    assert.ok(html.includes("Monthly tests"));
   });
   await check("the page uses the shared loading state while permissions are loading", async () => {
     const Page = load("src/app/dashboard/practice-quiz/page.tsx", {
@@ -892,6 +1076,8 @@ async function finish(exam, token, registration = register()) {
       "@/components/mcq/McqBatchDialog": { default: () => null },
       "@/components/mcq/McqDashboardSummary": { default: () => null },
       "@/components/mcq/McqExamEditor": { default: () => null },
+      "@/components/mcq/McqLibrary": { default: () => null },
+      "@/components/mcq/McqStudents": { default: () => null },
       "@/components/mcq/McqResults": { default: () => null },
       "@/components/ui/loading-state": loading,
       "@/lib/dashboard/use-dashboard-permissions": {

@@ -19,11 +19,11 @@ import {
   mcqTotalMarks,
   validateMcqExam,
   type McqExam,
+  type McqExamKind,
   type McqExamStatus,
   type McqQuestion,
 } from "@/lib/dashboard/mcq-exams";
 import {
-  useGetMcqBatchOptionsQuery,
   useGetMcqQuizOptionsQuery,
   useGetMcqQuestionBankQuery,
   useSaveMcqExamMutation,
@@ -40,15 +40,14 @@ const blankQuestion = (): McqQuestion => ({
 });
 export default function McqExamEditor({
   exam,
-  initialBatchId,
+  kind = "practice",
   onClose,
 }: {
   exam?: McqExam;
-  initialBatchId?: string;
+  kind?: McqExamKind;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(exam?.title ?? "");
-  const [batchId, setBatchId] = useState(exam?.batchId ?? initialBatchId ?? "");
   const [maxAttempts, setMaxAttempts] = useState(exam?.maxAttempts ?? DEFAULT_MCQ_ATTEMPTS);
   const [status, setStatus] = useState<McqExamStatus>(exam?.status ?? "draft");
   const [questions, setQuestions] = useState<McqQuestion[]>(() =>
@@ -56,16 +55,15 @@ export default function McqExamEditor({
   );
   const [showBank, setShowBank] = useState(false);
   const [save, { isLoading }] = useSaveMcqExamMutation();
-  const batchOptions = useGetMcqBatchOptionsQuery();
   function update(index: number, patch: Partial<McqQuestion>) {
     setQuestions((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
     try {
-      const input = validateMcqExam({ title, maxAttempts, status, questions, batchId: batchId || null });
+      const input = validateMcqExam({ title, maxAttempts, status, questions, kind: exam?.kind ?? kind });
       await save({ ...input, ...(exam ? { id: exam.id } : {}) }).unwrap();
-      toast.success(exam ? "Practice quiz updated." : "Practice quiz created.");
+      toast.success(exam ? "Assessment updated." : "Assessment created as unassigned.");
       onClose();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : mcqApiError(error));
@@ -78,7 +76,9 @@ export default function McqExamEditor({
   return (
     <form className="space-y-5" onSubmit={(event) => void submit(event)}>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">{exam ? "Edit practice quiz" : "New practice quiz"}</h2>
+        <h2 className="text-lg font-semibold">
+          {exam ? "Edit" : "New"} {kind === "monthly" ? "monthly test" : "practice quiz"}
+        </h2>
         <button className="secondary-button" disabled={isLoading} onClick={onClose} type="button">
           Cancel
         </button>
@@ -94,17 +94,6 @@ export default function McqExamEditor({
               required
               value={title}
             />
-          </label>
-          <label className="block text-sm font-medium">
-            Batch
-            <select className="input mt-1" onChange={(event) => setBatchId(event.target.value)} value={batchId}>
-              <option value="">Unassigned</option>
-              {batchOptions.currentData?.map((batch) => (
-                <option key={batch.id} value={batch.id}>
-                  {batch.title}
-                </option>
-              ))}
-            </select>
           </label>
           <label className="block text-sm font-medium">
             Status
@@ -137,7 +126,6 @@ export default function McqExamEditor({
             ? "Changes apply to new attempts; saved results keep their original questions."
             : "Running quizzes require at least one question."}
         </p>
-        {batchOptions.error && <McqError error={batchOptions.error} retry={() => void batchOptions.refetch()} />}
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="mr-auto font-semibold">
             Questions ({questions.length}) · {mcqTotalMarks(questions)} total marks
@@ -285,9 +273,7 @@ export default function McqExamEditor({
           </button>
         </div>
       </fieldset>
-      {(isLoading || (batchOptions.isLoading && !batchOptions.currentData)) && (
-        <LoadingState label={isLoading ? "Saving practice quiz" : "Loading batches"} overlay />
-      )}
+      {isLoading && <LoadingState label="Saving assessment" overlay />}
     </form>
   );
 }

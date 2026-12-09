@@ -1,11 +1,14 @@
-/*
+﻿/*
 |-----------------------------------------
-| setting up the Practice Quiz batch and result dashboard
+| setting up page.tsx for the App
+| @author: Toufiquer Rahman<toufiquer.0@gmail.com>
+| @copyright: Toufiquer, 9 December, 2026
 |-----------------------------------------
 */
+
 "use client";
 
-import { Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type KeyboardEvent } from "react";
 
@@ -13,25 +16,33 @@ import { McqError } from "@/components/mcq/mcq-ui";
 import McqBatchDialog from "@/components/mcq/McqBatchDialog";
 import McqDashboardSummary from "@/components/mcq/McqDashboardSummary";
 import McqExamEditor from "@/components/mcq/McqExamEditor";
+import McqLibrary from "@/components/mcq/McqLibrary";
 import McqResults from "@/components/mcq/McqResults";
+import McqStudents from "@/components/mcq/McqStudents";
 import { LoadingState } from "@/components/ui/loading-state";
-import type { McqBatchOption } from "@/lib/dashboard/mcq-exams";
+import type { McqBatchOption, McqExamKind } from "@/lib/dashboard/mcq-exams";
 import { useDashboardPermissions } from "@/lib/dashboard/use-dashboard-permissions";
 import { useGetMcqExamQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
-type Tab = "summary" | "results";
+const sections = [
+  { id: "summary", label: "Summary" },
+  { id: "batch", label: "Batch" },
+  { id: "practice", label: "Practice Quiz" },
+  { id: "monthly", label: "Monthly Test" },
+  { id: "results", label: "Result" },
+  { id: "students", label: "Students" },
+] as const;
+type Tab = (typeof sections)[number]["id"];
 
 export default function McqExaminationsPage() {
   const permissions = useDashboardPermissions("/dashboard/practice-quiz");
   const [tab, setTab] = useState<Tab>("summary");
-  const [editing, setEditing] = useState<{ id: string; batchId?: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; kind: McqExamKind; view?: boolean } | null>(null);
   const [batchEditing, setBatchEditing] = useState<McqBatchOption | "new" | null>(null);
   const [resultBatch, setResultBatch] = useState("");
   const [resultQuiz, setResultQuiz] = useState("");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const exam = useGetMcqExamQuery(editing?.id ?? "", { skip: !editing || editing.id === "new" });
-  const canRead = permissions.can("read");
-
   function switchTab(next: Tab) {
     setTab(next);
     if (next === "results") {
@@ -42,48 +53,100 @@ export default function McqExaminationsPage() {
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : index === 0 ? 1 : 0;
-    switchTab(next === 0 ? "summary" : "results");
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? sections.length - 1
+          : (index + (event.key === "ArrowRight" ? 1 : -1) + sections.length) % sections.length;
+    switchTab(sections[next].id);
     tabs.current[next]?.focus();
   }
-
+  const results = (batchId: string, quizId?: string) => {
+    setResultBatch(batchId);
+    setResultQuiz(quizId ?? "");
+    setTab("results");
+  };
   if (permissions.isSessionPending || (permissions.isLoading && !permissions.data))
     return <LoadingState label="Loading practice quiz" />;
-
   return (
     <main className="min-h-[calc(100vh-65px)] flex-1 bg-[#fffaf0] px-4 py-6 sm:px-6 lg:px-10">
-      <section className="mx-auto max-w-6xl rounded-sm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-6">
-        <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <section className="mx-auto max-w-[1500px] rounded-2xl border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-7">
+        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Link className="text-xs text-amber-800 hover:underline" href="/dashboard">
+            <Link className="text-xs font-medium text-amber-800 hover:underline" href="/dashboard">
               Dashboard
             </Link>
-            <h1 className="mt-1 text-xl font-semibold text-stone-900">Practice Quiz</h1>
-            <p className="mt-1 text-sm text-stone-600">Manage batches and view student results.</p>
+            <p className="mt-3 text-xs font-bold uppercase tracking-[.18em] text-amber-700">Learning & performance</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Practice Quiz</h1>
+            <p className="mt-2 text-sm text-stone-500">
+              Manage assessments, batches and student progress in one place.
+            </p>
           </div>
-          {!editing && tab === "summary" && canRead && permissions.can("create") && (
-            <button className="primary-button" onClick={() => setBatchEditing("new")} type="button">
-              <Plus className="h-4 w-4" /> New batch
-            </button>
-          )}
+          {!editing &&
+            permissions.can("read") &&
+            permissions.can("create") &&
+            (tab === "batch" ? (
+              <button className="primary-button" onClick={() => setBatchEditing("new")} type="button">
+                <Plus className="h-4 w-4" /> New batch
+              </button>
+            ) : tab === "practice" || tab === "monthly" ? (
+              <button className="primary-button" onClick={() => setEditing({ id: "new", kind: tab })} type="button">
+                <Plus className="h-4 w-4" /> New {tab === "practice" ? "practice quiz" : "monthly test"}
+              </button>
+            ) : null)}
         </header>
-        {!canRead ? (
+        {!permissions.can("read") ? (
           <p className="text-sm text-stone-600">Read permission for Courses is required to view batches and results.</p>
         ) : editing ? (
           <>
             {editing.id !== "new" && exam.isFetching && !exam.currentData && (
-              <LoadingState label="Loading practice quiz" overlay />
+              <LoadingState label="Loading assessment" overlay />
             )}
-            {exam.error && editing.id !== "new" && <McqError error={exam.error} retry={() => void exam.refetch()} />}
-            {(editing.id === "new" || (!exam.isFetching && exam.currentData)) && (
+            {exam.error && <McqError error={exam.error} retry={() => void exam.refetch()} />}
+            {editing.view && exam.currentData ? (
+              <div className="space-y-5">
+                <button className="secondary-button" onClick={() => setEditing(null)} type="button">
+                  <ArrowLeft className="h-4 w-4" /> Back
+                </button>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">
+                    {editing.kind === "monthly" ? "Monthly test" : "Practice quiz"}
+                  </p>
+                  <h2 className="mt-1 text-xl font-semibold">{exam.currentData.title}</h2>
+                  <p className="mt-2 text-sm text-stone-500">
+                    {exam.currentData.questions.length} questions · {exam.currentData.status} ·{" "}
+                    {exam.currentData.maxAttempts} attempts
+                  </p>
+                </div>
+                {exam.currentData.questions.map((q, i) => (
+                  <article key={q.id} className="rounded-xl border border-[#eadfca] bg-[#fffdfa] p-4">
+                    <p className="font-semibold">
+                      {i + 1}. {q.question}
+                    </p>
+                    <ul className="mt-3 space-y-1 text-sm text-stone-600">
+                      {q.options.map((option, index) => (
+                        <li
+                          key={index}
+                          className={index === q.correctOptionIndex ? "font-semibold text-emerald-700" : ""}
+                        >
+                          {String.fromCharCode(65 + index)}. {option}
+                          {index === q.correctOptionIndex ? " ✓" : ""}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-3 text-xs text-stone-500">{q.marks} marks</p>
+                  </article>
+                ))}
+              </div>
+            ) : (editing.id === "new" || exam.currentData) && !editing.view ? (
               <McqExamEditor
                 exam={editing.id === "new" ? undefined : exam.currentData}
-                initialBatchId={editing.batchId}
+                kind={editing.kind}
                 key={editing.id}
                 onClose={() => setEditing(null)}
               />
-            )}
-            {editing.id !== "new" && !exam.currentData && (
+            ) : (
               <button className="secondary-button" onClick={() => setEditing(null)} type="button">
                 Back
               </button>
@@ -93,59 +156,61 @@ export default function McqExaminationsPage() {
           <>
             <div
               aria-label="Practice quiz sections"
-              className="mb-5 flex gap-2 border-b border-[#eadfca]"
+              className="mb-6 flex gap-1 overflow-x-auto border-b border-[#eadfca]"
               role="tablist"
             >
-              {(["summary", "results"] as const).map((item, index) => (
+              {sections.map((item, index) => (
                 <button
-                  aria-controls={`mcq-${item}-panel`}
-                  aria-selected={tab === item}
-                  className={`border-b-2 px-4 py-2 text-sm font-semibold ${tab === item ? "border-amber-700 text-amber-900" : "border-transparent text-stone-600 hover:text-amber-800"}`}
-                  id={`mcq-${item}-tab`}
-                  key={item}
-                  onClick={() => switchTab(item)}
-                  onKeyDown={(event) => onTabKey(event, index)}
+                  key={item.id}
+                  id={`mcq-${item.id}-tab`}
+                  aria-controls={`mcq-${item.id}-panel`}
+                  aria-selected={tab === item.id}
+                  role="tab"
+                  tabIndex={tab === item.id ? 0 : -1}
                   ref={(node) => {
                     tabs.current[index] = node;
                   }}
-                  role="tab"
-                  tabIndex={tab === item ? 0 : -1}
+                  onClick={() => switchTab(item.id)}
+                  onKeyDown={(event) => onTabKey(event, index)}
                   type="button"
+                  className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold transition ${tab === item.id ? "border-amber-700 text-amber-900" : "border-transparent text-stone-500 hover:text-amber-800"}`}
                 >
-                  {item === "summary" ? "Summary" : "Results"}
+                  {item.label}
                 </button>
               ))}
             </div>
-            <div
-              aria-labelledby="mcq-summary-tab"
-              hidden={tab !== "summary"}
-              id="mcq-summary-panel"
-              role="tabpanel"
-              tabIndex={0}
-            >
-              {tab === "summary" && (
+            <div id={`mcq-${tab}-panel`} aria-labelledby={`mcq-${tab}-tab`} role="tabpanel" tabIndex={0}>
+              {(tab === "summary" || tab === "batch") && (
                 <McqDashboardSummary
-                  canCreate={permissions.can("create")}
-                  canDelete={permissions.can("delete")}
+                  manage={tab === "batch"}
                   canUpdate={permissions.can("update")}
-                  onEdit={(id) => setEditing({ id })}
-                  onNewQuiz={(batchId) => setEditing({ id: "new", batchId })}
+                  canCreate={permissions.can("create")}
                   onEditBatch={setBatchEditing}
-                  onResults={(batchId, quizId) => {
-                    setResultBatch(batchId);
-                    setResultQuiz(quizId ?? "");
-                    setTab("results");
-                  }}
+                  onNewQuiz={(kind) => setEditing({ id: "new", kind })}
+                  onResults={results}
                 />
               )}
-            </div>
-            <div
-              aria-labelledby="mcq-results-tab"
-              hidden={tab !== "results"}
-              id="mcq-results-panel"
-              role="tabpanel"
-              tabIndex={0}
-            >
+              {(tab === "practice" || tab === "monthly") && (
+                <div className="space-y-4">
+                  <div>
+                    <h2 className="text-lg font-semibold text-stone-900">
+                      {tab === "practice" ? "Practice quizzes" : "Monthly tests"}
+                    </h2>
+                    <p className="mt-1 text-sm text-stone-500">
+                      Create assessments here, then assign them to one or more batches.
+                    </p>
+                  </div>
+                  <McqLibrary
+                    key={tab}
+                    kind={tab}
+                    canUpdate={permissions.can("update")}
+                    canDelete={permissions.can("delete")}
+                    onEdit={(id) => setEditing({ id, kind: tab })}
+                    onView={(id) => setEditing({ id, kind: tab, view: true })}
+                  />
+                </div>
+              )}
+              {tab === "students" && <McqStudents />}
               {tab === "results" && (
                 <McqResults
                   canDelete={permissions.can("delete")}

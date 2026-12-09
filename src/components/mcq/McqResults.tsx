@@ -145,7 +145,13 @@ export default function McqResults({
           >
             <option value="">All practice quizzes</option>
             {quizzes.currentData
-              ?.filter((quiz) => !filters.batchId || (quiz.batchId ?? UNASSIGNED_MCQ_BATCH) === filters.batchId)
+              ?.filter(
+                (quiz) =>
+                  !filters.batchId ||
+                  (filters.batchId === UNASSIGNED_MCQ_BATCH
+                    ? !(quiz.batchIds ?? (quiz.batchId ? [quiz.batchId] : [])).length
+                    : (quiz.batchIds ?? (quiz.batchId ? [quiz.batchId] : [])).includes(filters.batchId)),
+              )
               .map((quiz) => (
                 <option key={quiz.id} value={quiz.id}>
                   {quiz.title}

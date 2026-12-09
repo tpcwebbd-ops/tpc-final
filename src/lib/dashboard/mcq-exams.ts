@@ -8,6 +8,7 @@ export const DEFAULT_MCQ_ATTEMPTS = 3;
 export const DEFAULT_MCQ_MARKS = 2;
 export const MAX_MCQ_QUESTIONS = 200;
 export const UNASSIGNED_MCQ_BATCH = "__unassigned__";
+export type McqExamKind = "practice" | "monthly";
 export type McqExamStatus = "draft" | "running" | "closed";
 export const mcqExamStatus = (status?: McqExamStatus): McqExamStatus => status ?? "running";
 export type McqQuestion = {
@@ -23,6 +24,7 @@ export type McqExamInput = {
   status: McqExamStatus;
   questions: McqQuestion[];
   batchId?: string | null;
+  kind?: McqExamKind;
 };
 export type McqExam = McqExamInput & {
   id: string;
@@ -30,6 +32,7 @@ export type McqExam = McqExamInput & {
   createdAt: string;
   updatedAt: string;
   batchId: string | null;
+  batchIds?: string[];
 };
 export type McqExamSummary = Omit<McqExam, "questions"> & {
   questionCount: number;
@@ -80,6 +83,10 @@ export type McqPublicExam = {
   status: McqExamStatus;
   state: McqStudentState | null;
 };
+export type McqStudentSummary = { mobile: string; name: string; completedAttempts: number; lastActivity: string };
+export type McqStudentsPage = { items: McqStudentSummary[]; total: number; page: number };
+export type McqStudentResult = McqAttemptSummary & { kind: McqExamKind };
+export type McqStudentReport = { mobile: string; name: string; results: McqStudentResult[] };
 export type McqResultsPage = { items: McqAttemptSummary[]; total: number; participants: number; page: number };
 export type McqBatchOption = { id: string; title: string };
 export type McqBatch = McqBatchOption & { createdAt: string; updatedAt: string };
@@ -88,9 +95,17 @@ export type McqBatchSummary = McqBatch & {
   questionCount: number;
   students: number;
   completedAttempts: number;
+  topStudent?: { name: string; average: number } | null;
 };
 export type McqBatchesPage = { items: McqBatchSummary[]; total: number; unassigned: number; page: number };
-export type McqQuizOption = { id: string; title: string; status: McqExamStatus; batchId: string | null };
+export type McqQuizOption = {
+  id: string;
+  title: string;
+  status: McqExamStatus;
+  batchId: string | null;
+  batchIds?: string[];
+  kind?: McqExamKind;
+};
 export type McqQuestionBankItem = { examId: string; examTitle: string; status: McqExamStatus; question: McqQuestion };
 export type McqQuestionBankPage = { items: McqQuestionBankItem[]; total: number; page: number };
 export type McqDashboardSummary = {
@@ -99,10 +114,16 @@ export type McqDashboardSummary = {
   students: number;
   completedAttempts: number;
   latestResult: McqAttemptSummary | null;
+  practiceStudents?: number;
+  monthlyStudents?: number;
+  bestPractice?: { title: string; average: number } | null;
+  worstPractice?: { title: string; average: number } | null;
+  bestMonthly?: { title: string; average: number } | null;
+  worstMonthly?: { title: string; average: number } | null;
   topBatches: { id: string; title: string; average: number; students: number }[];
 };
 export type McqResultFilters = { id?: string; batchId?: string; q?: string; from?: string; to?: string; page: number };
-export type McqExamListFilters = { page: number; batchId?: string };
+export type McqExamListFilters = { page: number; batchId?: string; kind?: McqExamKind };
 export type McqBankFilters = { id?: string; excludeId?: string; status?: McqExamStatus; q?: string; page: number };
 
 // Attempts saved before configurable marks used one mark per question.
@@ -137,6 +158,8 @@ export function validateMcqExam(value: unknown): McqExamInput {
   const maxAttempts = input.maxAttempts ?? DEFAULT_MCQ_ATTEMPTS;
   const status = input.status ?? "running";
   const batchId = input.batchId;
+  const kind = input.kind ?? "practice";
+  if (kind !== "practice" && kind !== "monthly") throw new McqExamError(400, "Select a valid assessment type.");
   if (!title || title.length > 240) throw new McqExamError(400, "Enter an exam title of up to 240 characters.");
   if (typeof maxAttempts !== "number" || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 100)
     throw new McqExamError(400, "Maximum attempts must be between 1 and 100.");
@@ -198,6 +221,7 @@ export function validateMcqExam(value: unknown): McqExamInput {
   });
   return {
     title,
+    kind,
     maxAttempts,
     status,
     questions,

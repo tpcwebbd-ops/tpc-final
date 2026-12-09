@@ -19,6 +19,8 @@ import type {
   McqResult,
   McqResultFilters,
   McqResultsPage,
+  McqStudentsPage,
+  McqStudentReport,
 } from "@/lib/dashboard/mcq-exams";
 import { apiSlice } from "@/redux/api/apiSlice";
 
@@ -65,7 +67,7 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
       }),
       invalidatesTags: ["McqExam"],
     }),
-    assignMcqExam: build.mutation<McqExam, { id: string; batchId: string | null }>({
+    assignMcqExam: build.mutation<McqExam, { id: string; batchId: string | null; action?: "add" | "remove" }>({
       query: (body) => ({ url: "practice-quiz/v1", params: { assignment: "true" }, method: "PATCH", body }),
       invalidatesTags: ["McqExam"],
     }),
@@ -76,6 +78,14 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
     deleteMcqResult: build.mutation<{ ok: boolean }, { id: string; attemptId: string }>({
       query: (params) => ({ url: "practice-quiz/v1", method: "DELETE", params }),
       invalidatesTags: ["McqExam"],
+    }),
+    getMcqStudents: build.query<McqStudentsPage, { page: number; q?: string }>({
+      query: (params) => ({ url: "practice-quiz/v1", params: { ...params, students: "true" } }),
+      providesTags: ["McqExam"],
+    }),
+    getMcqStudentReport: build.query<McqStudentReport, string>({
+      query: (mobile) => ({ url: "practice-quiz/v1", params: { students: "true", mobile } }),
+      providesTags: ["McqExam"],
     }),
     getMcqResults: build.query<McqResultsPage, McqResultFilters>({
       query: (params) => ({ url: "practice-quiz/v1", params: { ...params, results: "true" } }),
@@ -100,6 +110,8 @@ export const {
   useAssignMcqExamMutation,
   useDeleteMcqExamMutation,
   useDeleteMcqResultMutation,
+  useGetMcqStudentsQuery,
+  useGetMcqStudentReportQuery,
   useGetMcqResultsQuery,
   useGetMcqResultQuery,
 } = mcqApi;
