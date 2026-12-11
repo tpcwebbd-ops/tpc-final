@@ -15,6 +15,7 @@ import {
   useGetMcqResultQuery,
   useGetMcqStudentReportQuery,
   useGetMcqStudentsQuery,
+  useLazyGetMcqResultQuery,
 } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
 import { McqError, McqPagination } from "./mcq-ui";
@@ -37,12 +38,16 @@ export default function McqStudents() {
   if (student)
     return (
       <section className="space-y-5">
-        <button className="secondary-button" onClick={() => setStudent("")} type="button">
-          <ArrowLeft className="h-4 w-4" /> Back to students
-        </button>
+        {!report.currentData && (
+          <button className="secondary-button" onClick={() => setStudent("")} type="button">
+            <ArrowLeft className="h-4 w-4" /> Back to students
+          </button>
+        )}
         {report.isFetching && !report.currentData && <p className="text-sm text-stone-500">Loading student report…</p>}
         {report.error && <McqError error={report.error} retry={() => void report.refetch()} />}
-        {report.currentData && <StudentReport key={student} report={report.currentData} />}
+        {report.currentData && (
+          <StudentReport key={student} report={report.currentData} onBack={() => setStudent("")} />
+        )}
       </section>
     );
   return (
@@ -133,9 +138,10 @@ export default function McqStudents() {
   );
 }
 
-function StudentReport({ report }: { report: McqStudentReport }) {
+function StudentReport({ report, onBack }: { report: McqStudentReport; onBack: () => void }) {
   const [selected, setSelected] = useState<{ id: string; examId: string } | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [getResult] = useLazyGetMcqResultQuery();
   const detail = useGetMcqResultQuery(
     { id: selected?.examId ?? "", attemptId: selected?.id ?? "" },
     { skip: !selected },
@@ -143,7 +149,11 @@ function StudentReport({ report }: { report: McqStudentReport }) {
   async function download() {
     setDownloading(true);
     try {
-      await downloadMcqStudentReport(report);
+      const results = [];
+      for (const result of report.results) {
+        results.push(await getResult({ id: result.examId, attemptId: result.id }).unwrap());
+      }
+      await downloadMcqStudentReport(report, results);
     } catch {
       toast.error("Could not create the student PDF. Please try again.");
     } finally {
@@ -170,15 +180,20 @@ function StudentReport({ report }: { report: McqStudentReport }) {
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <button className="secondary-button" onClick={onBack} type="button">
+            <ArrowLeft className="h-4 w-4" /> Back to students
+          </button>
           <p className="text-xs font-bold uppercase tracking-[.16em] text-amber-700">Student performance</p>
-          <h2 className="mt-1 break-words text-2xl font-semibold text-stone-900">{report.name}</h2>
-          <p className="mt-1 text-sm text-stone-500">{report.mobile}</p>
         </div>
         <button className="primary-button" disabled={downloading} onClick={() => void download()} type="button">
           <Download className="h-4 w-4" /> {downloading ? "Creating PDF…" : "Download all results PDF"}
         </button>
       </header>
+      <div>
+        <h2 className="break-words text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">{report.name}</h2>
+        <p className="mt-2 text-sm text-stone-500">{report.mobile}</p>
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         {metrics.map(([label, value]) => (
           <div key={label} className="rounded-xm border border-[#eadfca] bg-[#fffdfa] p-4">
@@ -214,7 +229,8 @@ function StudentReport({ report }: { report: McqStudentReport }) {
               </span>
             </div>
             <p className="mt-2 text-sm text-stone-500">
-              {result.batchTitle ?? "Batch not recorded"} | Attempt {result.attemptNumber} · {mcqDate(result.submittedAt)} · {mcqDuration(result.totalTimeMs)}
+              {result.batchTitle ?? "Batch not recorded"} | Attempt {result.attemptNumber} ·{" "}
+              {mcqDate(result.submittedAt)} · {mcqDuration(result.totalTimeMs)}
             </p>
           </div>
           <div className="text-right">

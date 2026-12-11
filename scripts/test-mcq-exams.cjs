@@ -440,6 +440,7 @@ async function finish(exam, token, registration = register(), batchCode) {
         pages++;
       }
       addImage() {}
+      setProperties() {}
       save(name) {
         saved = name;
       }
@@ -463,12 +464,20 @@ async function finish(exam, token, registration = register(), batchCode) {
         totalMarks: 2,
         totalTimeMs: 12000,
         kind: index % 2 ? "practice" : "monthly",
+        questions: [{ id: "question-" + index, question: "Question text " + index, options: ["First", "Second"], correctOptionIndex: 1 }],
+        answers: [0],
+        questionTimesMs: [12000],
       }));
       const report = { mobile: "01622222222", name: "Report Student", results };
       assert.equal(reports.studentReportAverage(report), 50);
-      await reports.downloadMcqStudentReport(report);
+      await assert.rejects(() => reports.downloadMcqStudentReport(report, results.slice(1)), /incomplete/);
+      await reports.downloadMcqStudentReport(report, results);
       assert.ok(pages > 1);
-      assert.ok(results.every((result) => drawn.includes(result.examTitle)));
+      assert.ok(results.every((result) => drawn.some((line) => line.includes(result.examTitle))));
+      assert.ok(results.every((result) => drawn.includes(result.questions[0].question)));
+      assert.ok(drawn.includes("A. First  [Selected answer]"));
+      assert.ok(drawn.includes("B. Second  [Correct answer]"));
+      assert.ok(!drawn.some((line) => line.includes("result-")));
       assert.equal(saved, "student-report-01622222222.pdf");
     } finally {
       global.document = previousDocument;
