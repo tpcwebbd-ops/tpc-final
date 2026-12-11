@@ -41,17 +41,19 @@ const blankQuestion = (): McqQuestion => ({
 export default function McqExamEditor({
   exam,
   kind = "practice",
+  initialQuestions,
   onClose,
 }: {
   exam?: McqExam;
   kind?: McqExamKind;
+  initialQuestions?: McqQuestion[];
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(exam?.title ?? "");
   const [maxAttempts, setMaxAttempts] = useState(exam?.maxAttempts ?? DEFAULT_MCQ_ATTEMPTS);
   const [status, setStatus] = useState<McqExamStatus>(exam?.status ?? "draft");
   const [questions, setQuestions] = useState<McqQuestion[]>(() =>
-    exam ? mcqExamQuestions(structuredClone(exam.questions)) : [],
+    exam ? mcqExamQuestions(structuredClone(exam.questions)) : (initialQuestions ?? []),
   );
   const [showBank, setShowBank] = useState(false);
   const [save, { isLoading }] = useSaveMcqExamMutation();

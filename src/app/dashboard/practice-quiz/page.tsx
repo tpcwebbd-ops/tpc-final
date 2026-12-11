@@ -16,10 +16,11 @@ import McqBatchDialog from "@/components/mcq/McqBatchDialog";
 import McqDashboardSummary from "@/components/mcq/McqDashboardSummary";
 import McqExamEditor from "@/components/mcq/McqExamEditor";
 import McqLibrary from "@/components/mcq/McqLibrary";
+import McqPdfImportDialog from "@/components/mcq/McqPdfImportDialog";
 import McqResults from "@/components/mcq/McqResults";
 import McqStudents from "@/components/mcq/McqStudents";
 import { LoadingState } from "@/components/ui/loading-state";
-import type { McqBatchOption, McqExamKind } from "@/lib/dashboard/mcq-exams";
+import type { McqBatchOption, McqExamKind, McqQuestion } from "@/lib/dashboard/mcq-exams";
 import { useDashboardPermissions } from "@/lib/dashboard/use-dashboard-permissions";
 import { useGetMcqExamQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
@@ -37,6 +38,8 @@ export default function McqExaminationsPage() {
   const permissions = useDashboardPermissions("/dashboard/practice-quiz");
   const [tab, setTab] = useState<Tab>("summary");
   const [editing, setEditing] = useState<{ id: string; kind: McqExamKind; view?: boolean } | null>(null);
+  const [showPdfImport, setShowPdfImport] = useState(false);
+  const [importedQuestions, setImportedQuestions] = useState<McqQuestion[]>([]);
   const [batchEditing, setBatchEditing] = useState<McqBatchOption | "new" | null>(null);
   const [resultBatch, setResultBatch] = useState("");
   const [resultQuiz, setResultQuiz] = useState("");
@@ -83,7 +86,15 @@ export default function McqExaminationsPage() {
                 <Plus className="h-4 w-4" /> New batch
               </button>
             ) : tab === "practice" || tab === "monthly" ? (
-              <button className="primary-button" onClick={() => setEditing({ id: "new", kind: tab })} type="button">
+              <button
+                className="primary-button"
+                onClick={() => {
+                  setImportedQuestions([]);
+                  if (tab === "practice") setShowPdfImport(true);
+                  else setEditing({ id: "new", kind: tab });
+                }}
+                type="button"
+              >
                 <Plus className="h-4 w-4" /> New {tab === "practice" ? "practice quiz" : "monthly test"}
               </button>
             ) : null)}
@@ -135,6 +146,7 @@ export default function McqExaminationsPage() {
               <McqExamEditor
                 exam={editing.id === "new" ? undefined : exam.currentData}
                 kind={editing.kind}
+                initialQuestions={editing.id === "new" && editing.kind === "practice" ? importedQuestions : undefined}
                 key={editing.id}
                 onClose={() => setEditing(null)}
               />
@@ -178,7 +190,10 @@ export default function McqExaminationsPage() {
                   canUpdate={permissions.can("update")}
                   canCreate={permissions.can("create")}
                   onEditBatch={setBatchEditing}
-                  onNewQuiz={(kind) => setEditing({ id: "new", kind })}
+                  onNewQuiz={(kind) => {
+                    setImportedQuestions([]);
+                    setEditing({ id: "new", kind });
+                  }}
                   onResults={results}
                 />
               )}
@@ -215,6 +230,16 @@ export default function McqExaminationsPage() {
           <McqBatchDialog
             batch={batchEditing === "new" ? undefined : batchEditing}
             onClose={() => setBatchEditing(null)}
+          />
+        )}
+        {showPdfImport && (
+          <McqPdfImportDialog
+            onClose={() => setShowPdfImport(false)}
+            onStart={(questions) => {
+              setImportedQuestions(questions);
+              setShowPdfImport(false);
+              setEditing({ id: "new", kind: "practice" });
+            }}
           />
         )}
       </section>

@@ -517,10 +517,44 @@ async function finish(exam, token, registration = register()) {
       assert.ok(pages > 1);
       assert.ok(questions.every((q) => drawn.some((line) => line.includes(q.question))));
       assert.equal(saved, "Long quiz-questions.pdf");
+      assert.ok(drawn.includes("PRACTICE QUIZ"));
+      assert.ok(drawn.includes("Question paper: Long quiz"));
+      assert.ok(drawn.some((line) => line.startsWith("Date: ")));
+      assert.ok(drawn.some((line) => line.startsWith("Name: ")));
+      assert.ok(drawn.some((line) => line.startsWith("Mobile: ")));
+      assert.ok(drawn.includes("Marks per question: 2"));
+      assert.ok(drawn.includes("Total questions: 70    |    Total marks: 140"));
+      assert.ok(!drawn.some((line) => /Assessment ID|Created:|Updated:|Assigned batch|\(2 marks\)/.test(line)));
       drawn.length = 0;
+      await exports.downloadMcqExamPdf({ ...exam, questions: questions.slice(0, 25) }, false);
+      assert.ok(drawn.includes("Total questions: 25    |    Total marks: 50"));
+      drawn.length = 0;
+      await exports.downloadMcqExamPdf({ ...exam, questions: Array.from({ length: 100 }, () => questions[0]) }, false);
+      assert.ok(drawn.includes("Total questions: 100    |    Total marks: 200"));
+      drawn.length = 0;
+      await exports.downloadMcqExamPdf({ ...exam, questions: [{ ...questions[0], marks: 3 }, questions[1]] }, false);
+      assert.ok(drawn.includes("Marks per question: Varies"));
+      assert.ok(drawn.includes("Total questions: 2    |    Total marks: 5"));
+      drawn.length = 0;
+      pages = 1;
       await exports.downloadMcqExamPdf(exam, true);
+      assert.ok(pages > 1);
+      assert.ok(drawn.includes("PRACTICE QUIZ"));
+      assert.ok(drawn.includes("Answer key: Long quiz"));
+      assert.ok(drawn.some((line) => line.startsWith("Date: ")));
+      assert.ok(!drawn.some((line) => line.startsWith("Name: ")));
+      assert.ok(!drawn.some((line) => line.startsWith("Mobile: ")));
+      assert.ok(drawn.includes("Marks per question: 2"));
+      assert.ok(drawn.includes("Total questions: 70    |    Total marks: 140"));
+      assert.ok(questions.every((q) => drawn.some((line) => line.includes(q.question))));
       assert.ok(questions.every((q) => drawn.some((line) => line.includes(q.options[0]))));
+      assert.ok(!drawn.some((line) => /Assessment ID|Created:|Updated:|Assigned batch|\(2 marks\)|Wrong \d+/.test(line)));
       assert.equal(saved, "Long quiz-answers.pdf");
+      drawn.length = 0;
+      await exports.downloadMcqExamPdf({ ...exam, questions: [{ ...questions[0], correctOptionIndex: 1, marks: 3 }, questions[1]] }, true);
+      assert.ok(drawn.includes("Answer: B. Wrong 0"));
+      assert.ok(drawn.includes("Marks per question: Varies"));
+      assert.ok(drawn.includes("Total questions: 2    |    Total marks: 5"));
       drawn.length = 0;
       const results = Array.from({ length: 55 }, (_, index) => ({
         id: `r${index}`,
@@ -1138,6 +1172,7 @@ async function finish(exam, token, registration = register()) {
         "@/components/mcq/McqDashboardSummary": { default: summaryView },
         "@/components/mcq/McqExamEditor": { default: () => null },
         "@/components/mcq/McqLibrary": { default: () => null },
+        "@/components/mcq/McqPdfImportDialog": { default: () => null },
         "@/components/mcq/McqStudents": { default: () => null },
         "@/components/mcq/McqResults": {
           default: () => {
@@ -1295,6 +1330,7 @@ async function finish(exam, token, registration = register()) {
       "@/components/mcq/McqDashboardSummary": { default: () => null },
       "@/components/mcq/McqExamEditor": { default: () => null },
       "@/components/mcq/McqLibrary": { default: () => null },
+      "@/components/mcq/McqPdfImportDialog": { default: () => null },
       "@/components/mcq/McqStudents": { default: () => null },
       "@/components/mcq/McqResults": { default: () => null },
       "@/components/ui/loading-state": loading,

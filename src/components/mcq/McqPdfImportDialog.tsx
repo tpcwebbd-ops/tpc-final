@@ -1,0 +1,139 @@
+/*
+|-----------------------------------------
+| setting up practice quiz questions import from a PDF
+|-----------------------------------------
+*/
+"use client";
+
+import { Dialog } from "@base-ui/react/dialog";
+import { Download, FileUp } from "lucide-react";
+import { useRef, useState, type ChangeEvent } from "react";
+
+import type { McqQuestion } from "@/lib/dashboard/mcq-exams";
+import { createMcqDemoPdf } from "@/lib/dashboard/mcq-pdf-demo";
+import { parseMcqPdfText, pdfItemsToText } from "@/lib/dashboard/mcq-pdf-import";
+
+async function downloadDemo() {
+  (await createMcqDemoPdf()).save("practice-quiz-demo.pdf");
+}
+
+async function extractPdf(file: File) {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  const task = pdfjs.getDocument({ data: await file.arrayBuffer() });
+  try {
+    const pdf = await task.promise;
+    if (pdf.numPages > 100) throw new Error("The PDF must have at most 100 pages.");
+    const pages: string[] = [];
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const text = pdfItemsToText(content.items);
+      if (!text.trim()) throw new Error(`Page ${pageNumber} has no readable text. Scanned pages cannot be imported.`);
+      pages.push(text);
+      page.cleanup();
+    }
+    return parseMcqPdfText(pages.join("\n"));
+  } finally {
+    await task.destroy();
+  }
+}
+
+export default function McqPdfImportDialog({
+  onClose,
+  onStart,
+}: {
+  onClose: () => void;
+  onStart: (questions: McqQuestion[]) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".pdf") || file.size > 10 * 1024 * 1024) {
+      setError("Choose a PDF file no larger than 10 MB.");
+      return;
+    }
+    setError("");
+    setBusy(true);
+    try {
+      onStart(await extractPdf(file));
+    } catch (cause) {
+      setError(
+        cause instanceof Error && /Question |No questions|at most|Unexpected text|Page \d+/.test(cause.message)
+          ? cause.message
+          : "Could not read this PDF. Make sure it is a valid, unprotected text-based PDF.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-[70] bg-stone-950/50 backdrop-blur-sm" />
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[80] max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xm border border-[#eadfca] bg-white p-6 shadow-2xl outline-none">
+          <Dialog.Title className="text-xl font-semibold text-stone-900">Create a practice quiz</Dialog.Title>
+          <Dialog.Description className="mt-2 text-sm text-stone-600">
+            Download the example, then upload a text-based PDF using the same numbered questions, four options and
+            answer format.
+          </Dialog.Description>
+          <button
+            className="secondary-button mt-5"
+            disabled={busy}
+            onClick={() =>
+              void downloadDemo().catch(() => setError("Could not download the demo PDF. Please try again."))
+            }
+            type="button"
+          >
+            <Download className="h-4 w-4" /> Download demo PDF
+          </button>
+          <input
+            ref={input}
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            onChange={(event) => void upload(event)}
+            tabIndex={-1}
+            type="file"
+          />
+          <button
+            className="mt-4 flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xm border-2 border-dashed border-amber-400 bg-amber-50 px-5 py-6 text-center font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+            type="button"
+          >
+            <FileUp className="h-7 w-7" />
+            {busy ? "Reading PDF..." : "Upload PDF with questions"}
+            <span className="text-xs font-normal text-stone-600">Text-based PDF, up to 10 MB and 200 questions</span>
+          </button>
+          <p className="mt-3 text-xs text-stone-500">
+            Scanned PDFs are not supported. Review imported questions and answers before saving.
+          </p>
+          {error && (
+            <p className="mt-3 text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button className="secondary-button" disabled={busy} onClick={() => onStart([])} type="button">
+              Start without PDF
+            </button>
+            <button className="secondary-button" disabled={busy} onClick={onClose} type="button">
+              Cancel
+            </button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

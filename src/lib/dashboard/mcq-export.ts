@@ -7,7 +7,15 @@
 */
 
 import { marksheetLogo } from "./exam-marksheet";
-import { mcqDate, mcqDuration, mcqTotalMarks, type McqBatchSummary, type McqExam, type McqResult } from "./mcq-exams";
+import {
+  mcqDate,
+  mcqDuration,
+  mcqQuestionMarks,
+  mcqTotalMarks,
+  type McqBatchSummary,
+  type McqExam,
+  type McqResult,
+} from "./mcq-exams";
 
 type Line = { text: string; heading?: boolean; muted?: boolean };
 
@@ -141,7 +149,148 @@ function safeName(name: string) {
   );
 }
 
+async function renderPracticePdf(exam: McqExam, filename: string, answers: boolean) {
+  const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), marksheetLogo(), document.fonts.ready]);
+  const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+  const canvas = document.createElement("canvas");
+  canvas.width = 1240;
+  canvas.height = 1754;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("PDF rendering is unavailable in this browser.");
+  const ctx = context;
+  const margin = 76;
+  const width = canvas.width - margin * 2;
+  const bottom = 1610;
+  const family = '"Times New Roman", "Nirmala UI", serif';
+  const date = new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka" });
+  let y = 0;
+  let page = 0;
+
+  function setFont(size: number, bold = false) {
+    ctx.font = `${bold ? "bold " : ""}${size}px ${family}`;
+  }
+  function text(value: string, x: number, top: number, size: number, bold = false, color = "#292524") {
+    setFont(size, bold);
+    ctx.fillStyle = color;
+    ctx.fillText(value, x, top + size);
+  }
+  function wrap(value: string, maxWidth: number, size: number, bold = false) {
+    setFont(size, bold);
+    const lines: string[] = [];
+    let line = "";
+    for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)) {
+      if (segment === "\n") {
+        lines.push(line.trimEnd());
+        line = "";
+      } else if (line && ctx.measureText(line + segment).width > maxWidth) {
+        const lastSpace = line.lastIndexOf(" ");
+        if (lastSpace > 0) {
+          lines.push(line.slice(0, lastSpace));
+          line = line.slice(lastSpace + 1) + segment;
+        } else {
+          lines.push(line);
+          line = segment;
+        }
+      } else {
+        line += segment;
+      }
+    }
+    if (line || !lines.length) lines.push(line.trimEnd());
+    return lines;
+  }
+  function start() {
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#a9541c";
+    ctx.fillRect(0, 0, canvas.width, 8);
+    ctx.drawImage(logo, margin, 42, 165, Math.min(62, (logo.height / logo.width) * 165));
+    ctx.textAlign = "right";
+    text(exam.kind === "monthly" ? "MONTHLY TEST" : "PRACTICE QUIZ", canvas.width - margin, 34, 25, true, "#9a4a1d");
+    text(`Date: ${date}`, canvas.width - margin, 68, 19, false, "#57534e");
+    const titleLines = wrap(`${answers ? "Answer key" : "Question paper"}: ${exam.title}`, width - 240, 24, true);
+    titleLines.forEach((line, index) => text(line, canvas.width - margin, 99 + index * 30, 24, true));
+    ctx.textAlign = "left";
+    const headerBottom = Math.max(155, 105 + titleLines.length * 30);
+    ctx.fillStyle = "#eadfca";
+    ctx.fillRect(margin, headerBottom, width, 2);
+    y = headerBottom + 27;
+    if (page === 0) {
+      if (!answers) {
+        text("Name: __________________________________", margin, y, 22);
+        text("Mobile: __________________________", margin + 570, y, 22);
+        y += 43;
+      }
+      const marks = exam.questions.map(mcqQuestionMarks);
+      const uniform = marks.length > 0 && marks.every((value) => value === marks[0]);
+      text(`Marks per question: ${uniform ? marks[0] : marks.length ? "Varies" : "—"}`, margin, y, 21, true);
+      ctx.textAlign = "right";
+      text(
+        `Total questions: ${marks.length}    |    Total marks: ${mcqTotalMarks(exam.questions)}`,
+        canvas.width - margin,
+        y,
+        21,
+        true,
+      );
+      ctx.textAlign = "left";
+      y += 54;
+      ctx.fillStyle = "#eadfca";
+      ctx.fillRect(margin, y - 15, width, 1);
+    }
+  }
+  function flush() {
+    ctx.fillStyle = "#eadfca";
+    ctx.fillRect(margin, 1640, width, 2);
+    ctx.textAlign = "right";
+    text(`Page ${page + 1}`, canvas.width - margin, 1655, 17, false, "#78716c");
+    ctx.textAlign = "left";
+    if (page) pdf.addPage();
+    pdf.addImage(canvas.toDataURL("image/jpeg", 0.94), "JPEG", 0, 0, 210, 297);
+    page++;
+  }
+  function ensureSpace(height: number) {
+    if (y + height > bottom) {
+      flush();
+      start();
+    }
+  }
+  function drawLines(lines: string[], x: number, size: number, bold: boolean, lineHeight: number) {
+    for (const line of lines) {
+      ensureSpace(lineHeight);
+      text(line, x, y, size, bold);
+      y += lineHeight;
+    }
+  }
+
+  start();
+  if (!exam.questions.length) text("No questions have been added.", margin, y, 23);
+  exam.questions.forEach((question, index) => {
+    const questionLines = wrap(`${index + 1}. ${question.question}`, width, 24, true);
+    const options = answers
+      ? [
+          wrap(
+            `Answer: ${String.fromCharCode(65 + question.correctOptionIndex)}. ${question.options[question.correctOptionIndex] ?? "Unavailable"}`,
+            width - 34,
+            22,
+          ),
+        ]
+      : question.options.map((option, optionIndex) =>
+          wrap(`${String.fromCharCode(65 + optionIndex)}. ${option}`, width - 34, 22),
+        );
+    const blockHeight = questionLines.length * 33 + 6 + options.reduce((sum, lines) => sum + lines.length * 31, 0);
+    // Keep ordinary questions and their options together, but allow long ones to span pages.
+    ensureSpace(blockHeight <= 1100 ? blockHeight : Math.min(questionLines.length, 2) * 33 + 34);
+    drawLines(questionLines, margin, 24, true, 33);
+    y += 6;
+    options.forEach((lines) => drawLines(lines, margin + 34, 22, false, 31));
+    y += 22;
+  });
+  flush();
+  pdf.save(filename);
+}
+
 export function downloadMcqExamPdf(exam: McqExam, answers: boolean) {
+  if (exam.kind !== "monthly")
+    return renderPracticePdf(exam, `${safeName(exam.title)}-${answers ? "answers" : "questions"}.pdf`, answers);
   return renderPdf(
     answers ? "Answer key" : "Question paper",
     `${safeName(exam.title)}-${answers ? "answers" : "questions"}.pdf`,
