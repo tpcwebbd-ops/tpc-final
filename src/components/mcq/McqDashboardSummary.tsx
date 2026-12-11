@@ -230,7 +230,12 @@ export default function McqDashboardSummary({
         <div
           className={`grid grid-cols-1 gap-4 ${columns >= 2 ? "md:grid-cols-2" : ""} ${columns === 3 ? "xl:grid-cols-3" : columns === 4 ? "xl:grid-cols-4" : ""}`}
         >
-          {batches.currentData?.items.map((batch) => (
+          {batches.currentData?.items.map((batch) => batch.pending ? (
+            <article key={batch.id} className="rounded-xm border border-[#eadfca] bg-white p-5">
+              <h3 className="break-words font-semibold">{batch.title}</h3>
+              <p className="mt-2 text-sm text-stone-500" role="status">Saving batch…</p>
+            </article>
+          ) : (
             <article
               key={batch.id}
               className="@container flex min-w-0 flex-col overflow-hidden rounded-xm border border-[#eadfca] bg-white shadow-[0_12px_30px_-22px_rgba(120,53,15,.5)]"

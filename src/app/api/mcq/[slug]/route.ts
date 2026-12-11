@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { rateLimitDistributed } from "@/app/api/lib/api-rate-limit";
 import { mcqError, mcqJson } from "@/app/api/lib/mcq-exam-access";
 import { validateCookieApiWrite } from "@/app/api/lib/request-security";
-import { answerMcqQuestion, publicMcqExam, startMcqExam } from "@/lib/services/mcq-exams";
+import { answerMcqQuestion, publicMcqExam, startMcqExam, recoverMcqAttempt } from "@/lib/services/mcq-exams";
 
 type Context = { params: Promise<{ slug: string }> };
 const cookieName = (slug: string) => `mcq_${slug}`;
@@ -54,6 +54,12 @@ export async function POST(request: NextRequest, context: Context) {
     if (!validToken(token)) return mcqJson({ error: "Your examination session has expired. Reload the page." }, 401);
     const body = await request.json().catch(() => null);
     if (body?.action === "start") return mcqJson(await startMcqExam(slug, hash(token!), body, request.nextUrl.searchParams.get("batch")));
+    if (body?.action === "submit") return mcqJson({ error: "The examination has been updated. Reload this page to restore your answers and continue." }, 409);
+    if (body?.action === "recover") {
+      const recoveryLimited = await rateLimitDistributed(request, "public-mcq-recover", 10, 60_000);
+      if (recoveryLimited) return recoveryLimited;
+      return mcqJson(await recoverMcqAttempt(slug, hash(token!), body, request.nextUrl.searchParams.get("batch")));
+    }
     if (body?.action === "answer") return mcqJson(await answerMcqQuestion(slug, hash(token!), body, request.nextUrl.searchParams.get("batch")));
     return mcqJson({ error: "Invalid examination action." }, 400);
   } catch (error) {

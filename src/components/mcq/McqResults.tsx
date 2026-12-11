@@ -62,7 +62,6 @@ export default function McqResults({
       from: applied.from || undefined,
       to: applied.to || undefined,
     },
-    { refetchOnFocus: true, pollingInterval: 30_000, skipPollingIfUnfocused: true },
   );
   const detail = useGetMcqResultQuery(
     { id: selected?.examId ?? "", attemptId: selected?.id ?? "" },
@@ -80,9 +79,10 @@ export default function McqResults({
       ))
     )
       return;
+    const previousPage = results.currentData?.items.length === 1 && page > 1;
     try {
       await remove({ id: item.examId, attemptId: item.id }).unwrap();
-      if (results.currentData?.items.length === 1 && page > 1) setPage(page - 1);
+      if (previousPage) setPage(page - 1);
       toast.success("Student result deleted.");
     } catch (error) {
       toast.error(mcqApiError(error));

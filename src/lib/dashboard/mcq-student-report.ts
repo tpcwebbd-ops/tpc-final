@@ -164,6 +164,7 @@ export async function downloadMcqStudentReport(report: McqStudentReport, results
       text(value, x, y + 44, 24, true, "#9a4a1d");
     });
     y += 125;
+    if (result.timingUnverified) paragraph("Timing is not reliable: answers were restored from an earlier version.", 15, false, "#78716c");
     paragraph("Questions and answers", 23, true);
     y += 16;
     result.questions.forEach((question, index) => {

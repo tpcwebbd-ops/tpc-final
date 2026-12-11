@@ -20,7 +20,7 @@ import McqPdfImportDialog from "@/components/mcq/McqPdfImportDialog";
 import McqResults from "@/components/mcq/McqResults";
 import McqStudents from "@/components/mcq/McqStudents";
 import { LoadingState } from "@/components/ui/loading-state";
-import type { McqBatchOption, McqExamKind, McqQuestion } from "@/lib/dashboard/mcq-exams";
+import type { McqBatchOption, McqExam, McqExamInput, McqExamKind, McqQuestion } from "@/lib/dashboard/mcq-exams";
 import { useDashboardPermissions } from "@/lib/dashboard/use-dashboard-permissions";
 import { useGetMcqExamQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
@@ -37,10 +37,13 @@ type Tab = (typeof sections)[number]["id"];
 export default function McqExaminationsPage() {
   const permissions = useDashboardPermissions("/dashboard/practice-quiz");
   const [tab, setTab] = useState<Tab>("summary");
-  const [editing, setEditing] = useState<{ id: string; kind: McqExamKind; view?: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; kind: McqExamKind; view?: boolean; draft?: McqExamInput; original?: McqExam } | null>(null);
+  const [failedSaves, setFailedSaves] = useState<{ key: string; input: McqExamInput; exam?: McqExam }[]>([]);
+  const [failedBatches, setFailedBatches] = useState<{ key: string; title: string; batch?: McqBatchOption }[]>([]);
   const [showPdfImport, setShowPdfImport] = useState(false);
   const [importedQuestions, setImportedQuestions] = useState<McqQuestion[]>([]);
   const [batchEditing, setBatchEditing] = useState<McqBatchOption | "new" | null>(null);
+  const [batchDraft, setBatchDraft] = useState<string | undefined>();
   const [resultBatch, setResultBatch] = useState("");
   const [resultQuiz, setResultQuiz] = useState("");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -99,14 +102,33 @@ export default function McqExaminationsPage() {
               </button>
             ) : null)}
         </header>
+        {!editing && failedSaves.map((failed) => (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-sm bg-red-50 p-3 text-sm text-red-800" key={failed.key} role="alert">
+            <span>Could not save “{failed.input.title}”. Your changes are available to restore.</span>
+            <button className="secondary-button" onClick={() => {
+              setEditing({ id: failed.exam?.id ?? "new", kind: failed.input.kind ?? "practice", draft: failed.input, original: failed.exam });
+              setFailedSaves((items) => items.filter((item) => item.key !== failed.key));
+            }} type="button">Restore changes</button>
+          </div>
+        ))}
+        {!editing && failedBatches.map((failed) => (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-sm bg-red-50 p-3 text-sm text-red-800" key={failed.key} role="alert">
+            <span>Could not save batch “{failed.title}”. Your changes are available to restore.</span>
+            <button className="secondary-button" onClick={() => {
+              setBatchDraft(failed.title);
+              setBatchEditing(failed.batch ?? "new");
+              setFailedBatches((items) => items.filter((item) => item.key !== failed.key));
+            }} type="button">Restore changes</button>
+          </div>
+        ))}
         {!permissions.can("read") ? (
           <p className="text-sm text-stone-600">Read permission for Courses is required to view batches and results.</p>
         ) : editing ? (
           <>
-            {editing.id !== "new" && exam.isFetching && !exam.currentData && (
+            {editing.id !== "new" && exam.isFetching && !exam.currentData && !editing.original && (
               <LoadingState label="Loading assessment" overlay />
             )}
-            {exam.error && <McqError error={exam.error} retry={() => void exam.refetch()} />}
+            {exam.error && !editing.original && <McqError error={exam.error} retry={() => void exam.refetch()} />}
             {editing.view && exam.currentData ? (
               <div className="space-y-5">
                 <button className="secondary-button" onClick={() => setEditing(null)} type="button">
@@ -142,13 +164,15 @@ export default function McqExaminationsPage() {
                   </article>
                 ))}
               </div>
-            ) : (editing.id === "new" || exam.currentData) && !editing.view ? (
+            ) : (editing.id === "new" || exam.currentData || editing.original) && !editing.view ? (
               <McqExamEditor
-                exam={editing.id === "new" ? undefined : exam.currentData}
+                exam={editing.id === "new" ? undefined : (exam.currentData ?? editing.original)}
                 kind={editing.kind}
+                initialInput={editing.draft}
                 initialQuestions={editing.id === "new" && editing.kind === "practice" ? importedQuestions : undefined}
                 key={editing.id}
                 onClose={() => setEditing(null)}
+                onSaveError={(input, original) => setFailedSaves((items) => [...items, { key: crypto.randomUUID(), input, exam: original }])}
               />
             ) : (
               <button className="secondary-button" onClick={() => setEditing(null)} type="button">
@@ -229,7 +253,9 @@ export default function McqExaminationsPage() {
         {batchEditing && (
           <McqBatchDialog
             batch={batchEditing === "new" ? undefined : batchEditing}
-            onClose={() => setBatchEditing(null)}
+            initialTitle={batchDraft}
+            onClose={() => { setBatchEditing(null); setBatchDraft(undefined); }}
+            onSaveError={(title, batch) => setFailedBatches((items) => [...items, { key: crypto.randomUUID(), title, batch }])}
           />
         )}
         {showPdfImport && (

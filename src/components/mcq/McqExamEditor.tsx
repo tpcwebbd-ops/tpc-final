@@ -19,6 +19,7 @@ import {
   mcqTotalMarks,
   validateMcqExam,
   type McqExam,
+  type McqExamInput,
   type McqExamKind,
   type McqExamStatus,
   type McqQuestion,
@@ -42,18 +43,22 @@ export default function McqExamEditor({
   exam,
   kind = "practice",
   initialQuestions,
+  initialInput,
+  onSaveError,
   onClose,
 }: {
   exam?: McqExam;
   kind?: McqExamKind;
   initialQuestions?: McqQuestion[];
+  initialInput?: McqExamInput;
+  onSaveError?: (input: McqExamInput, exam?: McqExam) => void;
   onClose: () => void;
 }) {
-  const [title, setTitle] = useState(exam?.title ?? "");
-  const [maxAttempts, setMaxAttempts] = useState(exam?.maxAttempts ?? DEFAULT_MCQ_ATTEMPTS);
-  const [status, setStatus] = useState<McqExamStatus>(exam?.status ?? "draft");
+  const [title, setTitle] = useState(initialInput?.title ?? exam?.title ?? "");
+  const [maxAttempts, setMaxAttempts] = useState(initialInput?.maxAttempts ?? exam?.maxAttempts ?? DEFAULT_MCQ_ATTEMPTS);
+  const [status, setStatus] = useState<McqExamStatus>(initialInput?.status ?? exam?.status ?? "draft");
   const [questions, setQuestions] = useState<McqQuestion[]>(() =>
-    exam ? mcqExamQuestions(structuredClone(exam.questions)) : (initialQuestions ?? []),
+    initialInput ? structuredClone(initialInput.questions) : exam ? mcqExamQuestions(structuredClone(exam.questions)) : (initialQuestions ?? []),
   );
   const [showBank, setShowBank] = useState(false);
   const [save, { isLoading }] = useSaveMcqExamMutation();
@@ -62,12 +67,15 @@ export default function McqExamEditor({
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
+    let input: McqExamInput | undefined;
     try {
-      const input = validateMcqExam({ title, maxAttempts, status, questions, kind: exam?.kind ?? kind });
-      await save({ ...input, ...(exam ? { id: exam.id } : {}) }).unwrap();
-      toast.success(exam ? "Assessment updated." : "Assessment created as unassigned.");
+      input = validateMcqExam({ title, maxAttempts, status, questions, kind: exam?.kind ?? kind });
+      const pending = save({ ...input, ...(exam ? { id: exam.id } : {}) }).unwrap();
       onClose();
+      await pending;
+      toast.success(exam ? "Assessment updated." : "Assessment created as unassigned.");
     } catch (error) {
+      if (input) onSaveError?.(input, exam);
       toast.error(error instanceof Error ? error.message : mcqApiError(error));
     }
   }

@@ -57,6 +57,7 @@ function resultLines(result: McqResult): Line[] {
       muted: true,
     },
   ];
+  if (result.timingUnverified) lines.push({ text: "Timing is not reliable: answers were restored from an earlier version.", muted: true });
   result.questions.forEach((question, index) => {
     const selected = result.answers[index];
     lines.push({ text: `${index + 1}. ${question.question} (${question.marks ?? 1} marks)` });

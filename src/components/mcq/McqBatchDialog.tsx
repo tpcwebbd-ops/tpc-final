@@ -16,16 +16,18 @@ import { useSaveMcqBatchMutation } from "@/redux/features/dashboard/mcq-exams/mc
 
 import { mcqApiError } from "./mcq-ui";
 
-export default function McqBatchDialog({ batch, onClose }: { batch?: McqBatchOption; onClose: () => void }) {
-  const [title, setTitle] = useState(batch?.title ?? "");
+export default function McqBatchDialog({ batch, initialTitle, onClose, onSaveError }: { batch?: McqBatchOption; initialTitle?: string; onClose: () => void; onSaveError?: (title: string, batch?: McqBatchOption) => void }) {
+  const [title, setTitle] = useState(initialTitle ?? batch?.title ?? "");
   const [save, { isLoading }] = useSaveMcqBatchMutation();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
-      await save({ title: title.trim(), ...(batch ? { id: batch.id } : {}) }).unwrap();
-      toast.success(batch ? "Batch updated." : "Batch created.");
+      const pending = save({ title: title.trim(), ...(batch ? { id: batch.id } : {}) }).unwrap();
       onClose();
+      await pending;
+      toast.success(batch ? "Batch updated." : "Batch created.");
     } catch (error) {
+      onSaveError?.(title.trim(), batch);
       toast.error(mcqApiError(error));
     }
   }

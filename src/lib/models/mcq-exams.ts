@@ -35,6 +35,7 @@ export type McqAttemptDocument = {
   studentName: string;
   mobile: string;
   tokenHash: string;
+  recoveryHash?: string;
   attemptNumber: number;
   status: "in-progress" | "submitted";
   startedAt: string;
@@ -46,6 +47,7 @@ export type McqAttemptDocument = {
   answeredCount: number;
   score: number;
   totalTimeMs: number;
+  timingUnverified?: boolean;
 };
 export const mcqExamsCollection = () => database().collection<McqExamDocument>("mcq_exams");
 export const mcqBatchesCollection = () => database().collection<McqBatchDocument>("mcq_batches");

@@ -29,7 +29,7 @@ export function McqExamDownload({ id, answers }: { id: string; answers: boolean 
   async function download() {
     setBusy(true);
     try {
-      const exam = await loadExam(id).unwrap();
+      const exam = await loadExam(id, true).unwrap();
       await downloadMcqExamPdf(exam, answers);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : mcqApiError(error));
@@ -54,12 +54,12 @@ export function McqBatchDownload({ batch }: { batch: McqBatchSummary }) {
   async function download() {
     setBusy(true);
     try {
-      const options = await loadOptions().unwrap();
+      const options = await loadOptions(undefined, true).unwrap();
       const assigned = options.filter((q) => (q.batchIds ?? (q.batchId ? [q.batchId] : [])).includes(batch.id));
       // Limit concurrent requests to avoid overwhelming the server for large batches.
       const exams = [];
       for (let i = 0; i < assigned.length; i += 5)
-        exams.push(...(await Promise.all(assigned.slice(i, i + 5).map((q) => loadExam(q.id).unwrap()))));
+        exams.push(...(await Promise.all(assigned.slice(i, i + 5).map((q) => loadExam(q.id, true).unwrap()))));
       const first = await loadResults({ batchId: batch.id, page: 1 }).unwrap();
       const attempts = [...first.items];
       for (let page = 2; page <= Math.ceil(first.total / 50); page++) {

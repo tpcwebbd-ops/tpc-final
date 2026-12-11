@@ -47,9 +47,10 @@ export default function McqLibrary({
       ))
     )
       return;
+    const previousPage = query.currentData?.items.length === 1 && page > 1;
     try {
       await remove(item.id).unwrap();
-      if (query.currentData?.items.length === 1 && page > 1) setPage(page - 1);
+      if (previousPage) setPage(page - 1);
       toast.success("Assessment deleted.");
     } catch (error) {
       toast.error(mcqApiError(error));
@@ -105,7 +106,7 @@ export default function McqLibrary({
               {item.questionCount} questions · {item.totalMarks} marks · {item.participants} participants
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          {item.pending ? <span className="text-sm text-stone-500" role="status">Saving assessment…</span> : <div className="flex flex-wrap gap-2">
             <McqExamDownload id={item.id} answers={false} />
             <McqExamDownload id={item.id} answers />
             <button className="secondary-button" onClick={() => onView(item.id)} type="button">
@@ -129,7 +130,7 @@ export default function McqLibrary({
                 <Trash2 className="h-4 w-4" /> Delete
               </button>
             )}
-          </div>
+          </div>}
         </article>
       ))}
       <McqPagination page={page} pageSize={25} total={query.currentData?.total ?? 0} onChange={setPage} />

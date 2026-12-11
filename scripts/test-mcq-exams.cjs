@@ -910,7 +910,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.equal(rules.normalizeMcqMobile("017ABC12345678"), null);
     },
   );
-  await check("public links are unique and registration never reveals answer keys or future questions", async () => {
+  await check("public links reveal only the current question and no answer keys", async () => {
     const exam = await service.saveMcqExam(input());
     assert.notEqual(exam.slug, (await service.saveMcqExam(input())).slug);
     const info = await service.publicMcqExam(exam.slug, "guest");
@@ -921,7 +921,68 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal(state.attempt.question.options.length, 4);
     assert.ok(!JSON.stringify(state).includes("correctOptionIndex"));
     assert.ok(!JSON.stringify(state).includes("Question 2"));
+    assert.ok(!("questions" in state.attempt));
     await assert.rejects(() => service.startMcqExam("missing", "guest", register()), { status: 404 });
+  });
+  await check("recovery code transfers a saved attempt without exposing its secret", async () => {
+    const exam = await service.saveMcqExam(input());
+    const other = await service.saveMcqExam(input());
+    const recoveryKey = "91e86bb51edb4f899cb203b587443abc";
+    const registration = { ...register(), recoveryKey };
+    const state = await service.startMcqExam(exam.slug, "original", registration);
+    const code = `${registration.attemptId}.${recoveryKey}`;
+    assert.ok(!JSON.stringify(state).includes(recoveryKey));
+    assert.notEqual(attempts.rows.find((row) => row._id === registration.attemptId).recoveryHash, recoveryKey);
+    now += 1200;
+    const next = await service.answerMcqQuestion(exam.slug, "original", { attemptId: state.attempt.id, questionIndex: 0, answer: 0 });
+    await assert.rejects(() => service.recoverMcqAttempt(exam.slug, "new-session", { code: "invalid" }), { status: 400 });
+    await assert.rejects(() => service.recoverMcqAttempt(exam.slug, "new-session", { code: `${registration.attemptId}.${"0".repeat(32)}` }), { status: 404 });
+    await assert.rejects(() => service.recoverMcqAttempt(other.slug, "new-session", { code }), { status: 404 });
+    const recovered = await service.recoverMcqAttempt(exam.slug, "new-session", { code });
+    assert.equal(recovered.attempt.id, next.attempt.id);
+    assert.equal(recovered.attempt.questionIndex, 1);
+    assert.deepEqual(recovered.attempt.savedAnswers, [0]);
+    assert.ok(!JSON.stringify(recovered).includes("recoveryHash"));
+    await assert.rejects(() => service.answerMcqQuestion(exam.slug, "original", { attemptId: state.attempt.id, questionIndex: 1, answer: 0 }), { status: 404 });
+    now += 800;
+    const completed = await service.answerMcqQuestion(exam.slug, "new-session", { attemptId: state.attempt.id, questionIndex: 1, answer: 0 });
+    assert.equal(completed.status, "submitted");
+    assert.deepEqual(completed.result.questionTimesMs, [1200, 800]);
+    assert.equal((await service.recoverMcqAttempt(exam.slug, "another-session", { code })).status, "submitted");
+  });
+  await check("public API rejects old bulk submissions and rate-limits recovery", async () => {
+    const limits = [];
+    let recoveryCalls = 0;
+    const route = load("src/app/api/mcq/[slug]/route.ts", {
+      "next/server": {},
+      "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async (_request, scope) => { limits.push(scope); return scope === "public-mcq-recover" ? { status: 429 } : null; } },
+      "@/app/api/lib/mcq-exam-access": { mcqJson: (data, status = 200) => ({ data, status }), mcqError: (error) => { throw error; } },
+      "@/app/api/lib/request-security": { validateCookieApiWrite: () => null },
+      "@/lib/services/mcq-exams": { recoverMcqAttempt: async () => { recoveryCalls++; } },
+    });
+    const request = (body) => ({ cookies: { get: () => ({ value: "a".repeat(64) }) }, json: async () => body, nextUrl: new URL("https://example.com/api/mcq/test") });
+    const context = { params: Promise.resolve({ slug: "a".repeat(32) }) };
+    const outdated = await route.POST(request({ action: "submit", answers: [0, 0] }), context);
+    assert.equal(outdated.status, 409);
+    assert.match(outdated.data.error, /reload/i);
+    const limited = await route.POST(request({ action: "recover", code: "invalid" }), context);
+    assert.equal(limited.status, 429);
+    assert.equal(recoveryCalls, 0);
+    assert.ok(limits.includes("public-mcq-recover"));
+  });
+  await check("restored earlier answers are saved sequentially and their timing is flagged", async () => {
+    const exam = await service.saveMcqExam(input());
+    const state = await service.startMcqExam(exam.slug, "restore", register());
+    const attemptId = state.attempt.id;
+    now += 1500;
+    const next = await service.answerMcqQuestion(exam.slug, "restore", { attemptId, questionIndex: 0, answer: 0, legacyRecovery: true, questionTimeMs: 99 });
+    assert.equal(next.attempt.questionIndex, 1);
+    assert.deepEqual(next.attempt.savedAnswers, [0]);
+    now += 500;
+    const result = await service.answerMcqQuestion(exam.slug, "restore", { attemptId, questionIndex: 1, answer: 1 });
+    assert.equal(result.result.timingUnverified, true);
+    assert.deepEqual(result.result.questionTimesMs, [1500, 500]);
+    assert.equal((await service.mcqExamResult(exam.id, attemptId)).timingUnverified, true);
   });
   await check("registration retries and refresh resume one attempt; other guests cannot access it", async () => {
     const exam = await service.saveMcqExam(input());

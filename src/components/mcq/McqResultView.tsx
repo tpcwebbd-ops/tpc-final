@@ -38,6 +38,11 @@ export default function McqResultView({ result, detail }: { result: McqResult; d
           <Download className="h-4 w-4" /> {downloading ? "Creating PDF…" : "Download result PDF"}
         </button>
       </header>
+      {result.timingUnverified && (
+        <p className="rounded-sm bg-amber-50 p-3 text-sm text-amber-900">
+          This attempt includes answers restored from an earlier version. Its recorded question times are not reliable.
+        </p>
+      )}
       <dl className="grid gap-4 rounded-xm border border-[#eadfca] bg-[#fffaf0] p-5 sm:grid-cols-2">
         <div>
           <dt className="text-sm text-stone-500">Student</dt>

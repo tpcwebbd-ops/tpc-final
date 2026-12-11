@@ -55,10 +55,7 @@ export default function McqQuizList({
   const confirmDelete = useConfirmDelete();
   const [remove, removeState] = useDeleteMcqExamMutation();
   const [assign, assignState] = useAssignMcqExamMutation();
-  const list = useGetMcqExamsQuery(
-    { page, batchId },
-    { refetchOnFocus: true, pollingInterval: 30_000, skipPollingIfUnfocused: true },
-  );
+  const list = useGetMcqExamsQuery({ page, batchId });
   const items = list.currentData?.items ?? [];
   const batchCode = batches.find((batch) => batch.id === batchId)?.shortCode;
 
@@ -204,7 +201,7 @@ export default function McqQuizList({
         </article>
       ))}
       <McqPagination onChange={setPage} page={page} pageSize={25} total={list.currentData?.total ?? 0} />
-      {((list.isFetching && !list.currentData) || removeState.isLoading || assignState.isLoading) && (
+      {list.isFetching && !list.currentData && (
         <LoadingState
           label={
             removeState.isLoading

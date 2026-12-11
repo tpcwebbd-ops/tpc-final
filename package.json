@@ -11,6 +11,7 @@
     "test:dashboard-authorization": "node scripts/test-dashboard-authorization.cjs",
     "test:course-exams": "node scripts/test-course-exams.cjs",
     "test:mcq-exams": "node scripts/test-mcq-exams.cjs",
+    "test:mcq-cache": "node scripts/test-mcq-cache.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

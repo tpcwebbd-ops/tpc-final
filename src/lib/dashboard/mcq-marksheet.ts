@@ -177,6 +177,7 @@ export async function downloadMcqMarksheet(result: McqResult) {
     text(metric.value, x, y + 42, index === 2 ? 22 : 30, true, palette.brand);
   });
   y += 115;
+  if (result.timingUnverified) paragraph("Timing is not reliable: this attempt contains answers restored from an earlier version.", 15, false, palette.muted);
   paragraph("Questions and answer review", 20, true);
   paragraph(
     "Correct answers are highlighted in green. Your selected answers and question timings appear below.",

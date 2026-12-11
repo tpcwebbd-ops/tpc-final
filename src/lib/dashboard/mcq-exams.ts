@@ -38,6 +38,7 @@ export type McqExam = McqExamInput & {
   batchIds?: string[];
 };
 export type McqExamSummary = Omit<McqExam, "questions"> & {
+  pending?: boolean;
   questionCount: number;
   totalMarks: number;
   participants: number;
@@ -55,6 +56,7 @@ export type McqAttemptSummary = {
   score: number;
   totalMarks: number;
   totalTimeMs: number;
+  timingUnverified?: boolean;
   batchId?: string | null;
   batchTitle?: string | null;
 };
@@ -72,6 +74,7 @@ export type McqActiveAttempt = {
   totalMarks: number;
   questionIndex: number;
   question: Omit<McqQuestion, "correctOptionIndex">;
+  savedAnswers: number[];
   startedAt: string;
   questionStartedAt: string;
   serverNow: string;
@@ -96,6 +99,7 @@ export type McqResultsPage = { items: McqAttemptSummary[]; total: number; partic
 export type McqBatchOption = { id: string; title: string; shortCode?: string };
 export type McqBatch = McqBatchOption & { createdAt: string; updatedAt: string };
 export type McqBatchSummary = McqBatch & {
+  pending?: boolean;
   quizCount: number;
   questionCount: number;
   students: number;

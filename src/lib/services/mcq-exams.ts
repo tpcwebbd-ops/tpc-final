@@ -6,7 +6,7 @@
 
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { Filter } from "mongodb";
 
@@ -184,6 +184,7 @@ function attemptSummary(attempt: McqAttemptDocument): McqAttemptSummary {
     score: attempt.score,
     totalMarks: mcqTotalMarks(attempt.questions),
     totalTimeMs: attempt.totalTimeMs,
+    ...(attempt.timingUnverified ? { timingUnverified: true } : {}),
   };
 }
 function attemptResult(attempt: McqAttemptDocument): McqResult {
@@ -209,6 +210,7 @@ function studentState(attempt: McqAttemptDocument): McqStudentState {
       totalMarks: mcqTotalMarks(attempt.questions),
       questionIndex: attempt.answeredCount,
       question: { id, question, options, marks: mcqQuestionMarks(currentQuestion) },
+      savedAnswers: attempt.answers,
       startedAt: attempt.startedAt,
       questionStartedAt: attempt.questionStartedAt,
       serverNow: new Date().toISOString(),
@@ -732,6 +734,7 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
   const studentName = typeof body.name === "string" ? body.name.trim() : "";
   const mobile = normalizeMcqMobile(body.mobile);
   const id = typeof body.attemptId === "string" ? body.attemptId : "";
+  const recoveryKey = typeof body.recoveryKey === "string" && /^[a-f0-9]{32}$/.test(body.recoveryKey) ? body.recoveryKey : undefined;
   if (!studentName || studentName.length > 120 || !mobile || !/^[a-f0-9-]{36}$/i.test(id))
     throw new McqExamError(400, "Enter your name (up to 120 characters) and a valid mobile number.");
   const exam = await examBySlug(slug);
@@ -822,6 +825,7 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
     studentName,
     mobile,
     tokenHash,
+    ...(recoveryKey ? { recoveryHash: createHash("sha256").update(recoveryKey).digest("hex") } : {}),
     attemptNumber: reserved.used,
     status: "in-progress",
     startedAt: now,
@@ -899,6 +903,7 @@ export async function answerMcqQuestion(slug: string, tokenHash: string, value: 
         answeredCount: answers.length,
         questionStartedAt: now.toISOString(),
         totalTimeMs: questionTimesMs.reduce((sum, time) => sum + time, 0),
+        ...(body.legacyRecovery === true ? { timingUnverified: true } : {}),
         score:
           Math.round(
             (attempt.score +
@@ -918,6 +923,24 @@ export async function answerMcqQuestion(slug: string, tokenHash: string, value: 
     throw new McqExamError(409, "Another tab submitted this question. Reload to continue.");
   }
   return studentState(saved);
+}
+
+// A high-entropy recovery code transfers the attempt to the current guest session.
+export async function recoverMcqAttempt(slug: string, tokenHash: string, value: unknown, batchCode?: string | null): Promise<McqStudentState> {
+  const body = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const code = typeof body.code === "string" ? body.code.trim().toLowerCase() : "";
+  const match = /^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.([a-f0-9]{32})$/.exec(code);
+  if (!match) throw new McqExamError(400, "Enter a valid recovery code.");
+  const exam = await examBySlug(slug);
+  const batch = await batchForExam(exam, batchCode);
+  const recoveryHash = createHash("sha256").update(match[2]).digest("hex");
+  const attempt = await mcqAttemptsCollection().findOneAndUpdate(
+    { _id: match[1], examId: exam.id, batchId: batch?.id ?? null, recoveryHash },
+    { $set: { tokenHash } },
+    { returnDocument: "after" },
+  );
+  if (!attempt) throw new McqExamError(404, "Recovery code not found for this examination.");
+  return studentState(attempt);
 }
 
 function resultDate(value: string | undefined, end: boolean) {
