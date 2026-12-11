@@ -298,32 +298,172 @@ export function downloadMcqExamPdf(exam: McqExam, answers: boolean) {
   );
 }
 
-export function downloadMcqBatchPdf(batch: McqBatchSummary, exams: McqExam[], results: McqResult[]) {
-  const lines: Line[] = [
-    { text: batch.title, heading: true },
-    {
-      text: `Batch ID: ${batch.id} · Created: ${mcqDate(batch.createdAt)} · Updated: ${mcqDate(batch.updatedAt)} (BD)`,
-    },
-    {
-      text: `${batch.students} participants · ${batch.completedAttempts} completed attempts · ${exams.length} assigned assessments`,
-    },
-    {
-      text: `Top performer: ${batch.topStudent ? `${batch.topStudent.name} (${batch.topStudent.average}%)` : "No results yet"}`,
-    },
-    { text: "Results belong to assessments and are shared across all assigned batches.", muted: true },
-    { text: "ASSIGNED ASSESSMENTS AND ANSWER KEYS", heading: true },
-  ];
-  if (!exams.length) lines.push({ text: "No assessments assigned." });
-  for (const exam of exams) {
-    lines.push(...examLines(exam, false), { text: "Answer key", heading: true });
-    exam.questions.forEach((q, i) =>
-      lines.push({
-        text: `${i + 1}. ${String.fromCharCode(65 + q.correctOptionIndex)}. ${q.options[q.correctOptionIndex] ?? "Unavailable"}`,
-      }),
-    );
+export async function downloadMcqBatchPdf(batch: McqBatchSummary, exams: McqExam[], results: McqResult[]) {
+  const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), marksheetLogo(), document.fonts.ready]);
+  const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+  const canvas = document.createElement("canvas");
+  canvas.width = 1240;
+  canvas.height = 1754;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("PDF rendering is unavailable in this browser.");
+
+  const margin = 76;
+  const width = canvas.width - 2 * margin;
+  const bottom = 1595;
+  const generated = mcqDate(new Date().toISOString());
+  let y = 0;
+  let page = 0;
+  let section = "";
+
+  function font(size: number, bold = false) {
+    ctx!.font = `${bold ? "bold " : ""}${size}px Arial, "Nirmala UI", sans-serif`;
   }
-  lines.push({ text: "ALL COMPLETED RESULTS AND ANSWER REVIEWS", heading: true });
-  if (!results.length) lines.push({ text: "No completed results yet." });
-  results.forEach((result) => lines.push(...resultLines(result)));
-  return renderPdf("Batch report", `${safeName(batch.title)}-batch-report.pdf`, lines);
+  function text(value: string, x: number, top: number, size: number, bold = false, color = "#292524") {
+    font(size, bold);
+    ctx!.fillStyle = color;
+    ctx!.fillText(value, x, top + size);
+  }
+  function wrap(value: string, maxWidth: number, size: number, bold = false) {
+    font(size, bold);
+    const lines: string[] = [];
+    let line = "";
+    for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)) {
+      if (segment === "\n" || (line && ctx!.measureText(line + segment).width > maxWidth)) {
+        if (segment !== "\n" && line.lastIndexOf(" ") > 0) {
+          const split = line.lastIndexOf(" ");
+          lines.push(line.slice(0, split));
+          line = line.slice(split + 1) + segment;
+        } else {
+          lines.push(line);
+          line = segment === "\n" ? "" : segment;
+        }
+      } else line += segment;
+    }
+    if (line || !lines.length) lines.push(line);
+    return lines;
+  }
+  function start() {
+    ctx!.fillStyle = "#ffffff";
+    ctx!.fillRect(0, 0, canvas.width, canvas.height);
+    ctx!.fillStyle = "#a9541c";
+    ctx!.fillRect(0, 0, canvas.width, 9);
+    ctx!.drawImage(logo, margin, 40, 165, Math.min(62, (logo.height / logo.width) * 165));
+    ctx!.textAlign = "right";
+    text("BATCH REPORT", canvas.width - margin, 48, 20, true, "#9a4a1d");
+    ctx!.textAlign = "left";
+    ctx!.fillStyle = "#eadfca";
+    ctx!.fillRect(margin, 123, width, 2);
+    y = 160;
+    if (section) {
+      text(section.toUpperCase(), margin, y, 18, true, "#a9541c");
+      y += 44;
+    }
+  }
+  function flush() {
+    ctx!.fillStyle = "#eadfca";
+    ctx!.fillRect(margin, 1640, width, 2);
+    text(`Generated ${generated} (BD)`, margin, 1657, 15, false, "#78716c");
+    ctx!.textAlign = "right";
+    text(`Page ${page + 1}`, canvas.width - margin, 1657, 15, false, "#78716c");
+    ctx!.textAlign = "left";
+    if (page) pdf.addPage();
+    pdf.addImage(canvas.toDataURL("image/jpeg", 0.94), "JPEG", 0, 0, 210, 297);
+    page++;
+  }
+  function nextSection(name: string) {
+    flush();
+    section = name;
+    start();
+  }
+  function ensure(height: number) {
+    if (y + height > bottom) {
+      flush();
+      start();
+    }
+  }
+  function paragraph(value: string, options: { size?: number; bold?: boolean; color?: string; indent?: number; gap?: number } = {}) {
+    const { size = 21, bold = false, color = "#292524", indent = 0, gap = 12 } = options;
+    const lines = wrap(value, width - indent, size, bold);
+    const lineHeight = size + 11;
+    // Keep short entries together; very long questions can continue onto another page.
+    ensure(Math.min(lines.length * lineHeight + gap, lineHeight * 2));
+    for (const line of lines) {
+      ensure(lineHeight);
+      text(line, margin + indent, y, size, bold, color);
+      y += lineHeight;
+    }
+    y += gap;
+  }
+  function heading(value: string) {
+    ensure(100);
+    paragraph(value, { size: 27, bold: true, gap: 19 });
+  }
+
+  start();
+  text("PRACTICE QUIZ", margin, y + 60, 21, true, "#a9541c");
+  y += 110;
+  paragraph("Batch report", { size: 48, bold: true, gap: 20 });
+  paragraph(batch.title, { size: 34, bold: true, gap: 65 });
+  ctx.fillStyle = "#faf6f0";
+  ctx.fillRect(margin, y, width, 300);
+  y += 38;
+  paragraph(`Batch ID: ${batch.id}`, { indent: 30, size: 22, gap: 18 });
+  paragraph(`Created: ${mcqDate(batch.createdAt)} (BD)`, { indent: 30, size: 22, gap: 18 });
+  paragraph(`Updated: ${mcqDate(batch.updatedAt)} (BD)`, { indent: 30, size: 22, gap: 18 });
+  paragraph(`Report generated: ${generated} (BD)`, { indent: 30, size: 22 });
+
+  nextSection("Summary");
+  heading("Batch summary");
+  const submitters = new Set(results.map((result) => result.mobile)).size;
+  paragraph(`Assigned assessments: ${exams.length}    |    Questions: ${exams.reduce((sum, exam) => sum + exam.questions.length, 0)}`, { bold: true });
+  paragraph(`Students submitted: ${submitters}    |    Completed submissions: ${results.length}`, { bold: true });
+  paragraph(`Top performer: ${batch.topStudent ? `${batch.topStudent.name} (${batch.topStudent.average}%)` : "No results yet"}`, { gap: 8 });
+  paragraph("Each submission is listed separately, including repeat attempts.", { size: 18, color: "#78716c", gap: 30 });
+  heading("Student submissions and scores");
+  if (!results.length) paragraph("No completed submissions yet.", { color: "#78716c" });
+  results.forEach((result, index) => {
+    ensure(105);
+    paragraph(`${index + 1}. ${result.studentName}  |  ${result.mobile}`, { bold: true, gap: 3 });
+    paragraph(`${result.examTitle}  |  Attempt ${result.attemptNumber}  |  Score: ${result.score} / ${result.totalMarks}`, { indent: 22, size: 19, gap: 4 });
+    paragraph(`Submitted: ${mcqDate(result.submittedAt)} (BD)`, { indent: 22, size: 18, color: "#78716c", gap: 18 });
+  });
+
+  nextSection("Questions");
+  heading("Assigned assessments and questions");
+  if (!exams.length) paragraph("No assessments assigned.", { color: "#78716c" });
+  exams.forEach((exam) => {
+    heading(exam.title);
+    paragraph(`${exam.questions.length} questions  |  ${mcqTotalMarks(exam.questions)} marks  |  ${exam.status}`, { size: 19, color: "#78716c", gap: 20 });
+    if (!exam.questions.length) paragraph("No questions have been added.", { color: "#78716c" });
+    exam.questions.forEach((question, index) => {
+      paragraph(`${index + 1}. ${question.question} (${mcqQuestionMarks(question)} marks)`, { bold: true, gap: 6 });
+      question.options.forEach((option, optionIndex) =>
+        paragraph(`${String.fromCharCode(65 + optionIndex)}. ${option}`, { indent: 28, gap: 2 }),
+      );
+      y += 16;
+    });
+  });
+
+  nextSection("Answer keys");
+  heading("Answers to assigned assessments");
+  if (!exams.length) paragraph("No assessments assigned.", { color: "#78716c" });
+  exams.forEach((exam) => {
+    heading(exam.title);
+    if (!exam.questions.length) paragraph("No questions have been added.", { color: "#78716c" });
+    exam.questions.forEach((question, index) =>
+      paragraph(`${index + 1}. ${String.fromCharCode(65 + question.correctOptionIndex)}. ${question.options[question.correctOptionIndex] ?? "Unavailable"}`),
+    );
+  });
+
+  nextSection("Submission reviews");
+  heading("Completed results and answer reviews");
+  if (!results.length) paragraph("No completed results yet.", { color: "#78716c" });
+  results.forEach((result) => {
+    resultLines(result).forEach((line) =>
+      paragraph(line.text, { bold: line.heading, color: line.muted ? "#78716c" : "#292524", gap: line.heading ? 14 : 6 }),
+    );
+    y += 24;
+  });
+  flush();
+  pdf.save(`${safeName(batch.title)}-batch-report.pdf`);
 }

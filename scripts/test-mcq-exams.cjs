@@ -476,6 +476,8 @@ async function finish(exam, token, registration = register(), batchCode) {
   });
   await check("assessment and batch PDFs retain questions, answers, and results across pages", async () => {
     const drawn = [];
+    const pageContents = [];
+    let previousDrawCount = 0;
     let pages = 1;
     let saved = "";
     const context = {
@@ -497,7 +499,10 @@ async function finish(exam, token, registration = register(), batchCode) {
       addPage() {
         pages++;
       }
-      addImage() {}
+      addImage() {
+        pageContents.push(drawn.slice(previousDrawCount));
+        previousDrawCount = drawn.length;
+      }
       save(name) {
         saved = name;
       }
@@ -592,12 +597,27 @@ async function finish(exam, token, registration = register(), batchCode) {
         answers: [0],
         questionTimesMs: [1000],
       }));
+      results[1].mobile = results[0].mobile;
+      results[1].attemptNumber = 2;
+      pageContents.length = 0;
+      previousDrawCount = 0;
       await exports.downloadMcqBatchPdf(
         { id: "batch", title: "Batch", createdAt: date, updatedAt: date, students: 55, completedAttempts: 55 },
         [exam],
         results,
       );
       assert.ok(results.every((result) => drawn.some((line) => line.includes(result.studentName))));
+      assert.ok(pageContents[0].includes("Batch report"));
+      assert.ok(!pageContents[0].includes("SUMMARY"));
+      assert.ok(pageContents[1].includes("SUMMARY"));
+      assert.ok(pageContents[1].includes("Students submitted: 54    |    Completed submissions: 55"));
+      const summaryStart = drawn.indexOf("Student submissions and scores");
+      const questionsStart = drawn.indexOf("Assigned assessments and questions");
+      const answersStart = drawn.indexOf("Answers to assigned assessments");
+      const reviewsStart = drawn.indexOf("Completed results and answer reviews");
+      assert.ok(summaryStart < questionsStart && questionsStart < answersStart && answersStart < reviewsStart);
+      assert.ok(results.every((result) => drawn.slice(summaryStart, questionsStart).some((line) => line.includes(result.studentName))));
+      assert.ok(drawn.slice(summaryStart, questionsStart).some((line) => line.includes("Attempt 2") && line.includes("Score: 2 / 2")));
       assert.equal(saved, "Batch-batch-report.pdf");
     } finally {
       global.document = previousDocument;
