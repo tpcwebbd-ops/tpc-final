@@ -12,7 +12,13 @@ import { useState, type FormEvent } from "react";
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
 import { LoadingState } from "@/components/ui/loading-state";
-import { mcqDate, mcqDuration, UNASSIGNED_MCQ_BATCH, type McqAttemptSummary } from "@/lib/dashboard/mcq-exams";
+import {
+  mcqDate,
+  mcqDuration,
+  UNASSIGNED_MCQ_BATCH,
+  type McqAttemptSummary,
+  type McqNameSort,
+} from "@/lib/dashboard/mcq-exams";
 import {
   useDeleteMcqResultMutation,
   useGetMcqBatchOptionsQuery,
@@ -22,6 +28,7 @@ import {
 } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
 import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
+import McqNameSortControl from "./McqNameSort";
 import McqResultView from "./McqResultView";
 
 type Filters = { batchId: string; id: string; q: string; from: string; to: string };
@@ -39,6 +46,7 @@ export default function McqResults({
   const [filters, setFilters] = useState<Filters>(initial);
   const [applied, setApplied] = useState<Filters>(initial);
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<McqNameSort>("recent");
   const [selected, setSelected] = useState<{ id: string; examId: string } | null>(null);
   const confirmDelete = useConfirmDelete();
   const [remove, removeState] = useDeleteMcqResultMutation();
@@ -47,6 +55,7 @@ export default function McqResults({
   const results = useGetMcqResultsQuery(
     {
       page,
+      sort,
       id: applied.id || undefined,
       batchId: applied.batchId || undefined,
       q: applied.q || undefined,
@@ -97,17 +106,27 @@ export default function McqResults({
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-stone-900">Student results</h2>
-        <button
-          className="secondary-button"
-          disabled={results.isFetching}
-          onClick={() => void results.refetch()}
-          type="button"
-        >
-          <RefreshCw className={`h-4 w-4 ${results.isFetching ? "animate-spin" : ""}`} /> Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <McqNameSortControl
+            label="results by student name"
+            value={sort}
+            onChange={(value) => {
+              setSort(value);
+              setPage(1);
+            }}
+          />
+          <button
+            className="secondary-button"
+            disabled={results.isFetching}
+            onClick={() => void results.refetch()}
+            type="button"
+          >
+            <RefreshCw className={`h-4 w-4 ${results.isFetching ? "animate-spin" : ""}`} /> Refresh
+          </button>
+        </div>
       </div>
       <form
-        className="grid gap-3 rounded-sm border border-[#eadfca] bg-[#fffdfa] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_150px_150px_auto]"
+        className="grid gap-3 rounded-xm border border-[#eadfca] bg-[#fffdfa] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_150px_150px_auto]"
         onSubmit={apply}
       >
         <label className="text-sm text-stone-600">
@@ -210,12 +229,12 @@ export default function McqResults({
         </div>
       )}
       {!results.isFetching && !results.error && !results.currentData?.items.length && (
-        <div className="rounded-sm border border-dashed border-[#d9c9aa] bg-[#fffdfa] p-8 text-center">
+        <div className="rounded-xm border border-dashed border-[#d9c9aa] bg-[#fffdfa] p-8 text-center">
           <p className="font-semibold">No completed results found</p>
         </div>
       )}
       {!!results.currentData?.items.length && (
-        <div className="overflow-x-auto rounded-sm border border-[#eadfca] bg-white">
+        <div className="overflow-x-auto rounded-xm border border-[#eadfca] bg-white">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Student examination results</caption>
             <thead className="bg-[#fffaf0] text-stone-600">

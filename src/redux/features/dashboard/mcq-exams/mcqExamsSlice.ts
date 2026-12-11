@@ -14,6 +14,7 @@ import type {
   McqExamInput,
   McqExamListFilters,
   McqExamSummary,
+  McqNameSort,
   McqQuestionBankPage,
   McqQuizOption,
   McqResult,
@@ -42,8 +43,11 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
       query: () => ({ url: "practice-quiz/v1", params: { options: "true" } }),
       providesTags: ["McqExam"],
     }),
-    getMcqBatches: build.query<McqBatchesPage, number>({
-      query: (page) => ({ url: "practice-quiz/v1", params: { batches: "true", page } }),
+    getMcqBatches: build.query<McqBatchesPage, number | { page: number; sort?: McqNameSort }>({
+      query: (value) => ({
+        url: "practice-quiz/v1",
+        params: { batches: "true", ...(typeof value === "number" ? { page: value } : value) },
+      }),
       providesTags: ["McqExam"],
     }),
     getMcqQuizOptions: build.query<McqQuizOption[], void>({
@@ -79,7 +83,7 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
       query: (params) => ({ url: "practice-quiz/v1", method: "DELETE", params }),
       invalidatesTags: ["McqExam"],
     }),
-    getMcqStudents: build.query<McqStudentsPage, { page: number; q?: string }>({
+    getMcqStudents: build.query<McqStudentsPage, { page: number; q?: string; sort?: McqNameSort }>({
       query: (params) => ({ url: "practice-quiz/v1", params: { ...params, students: "true" } }),
       providesTags: ["McqExam"],
     }),
@@ -100,6 +104,10 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
 export const {
   useGetMcqExamsQuery,
   useGetMcqExamQuery,
+  useLazyGetMcqExamQuery,
+  useLazyGetMcqQuizOptionsQuery,
+  useLazyGetMcqResultsQuery,
+  useLazyGetMcqResultQuery,
   useGetMcqSummaryQuery,
   useGetMcqBatchOptionsQuery,
   useGetMcqBatchesQuery,

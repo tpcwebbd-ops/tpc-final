@@ -28,6 +28,7 @@ import {
   type McqExam,
   type McqExamKind,
   type McqExamSummary,
+  type McqNameSort,
   type McqPublicExam,
   type McqQuestionBankPage,
   type McqQuizOption,
@@ -187,7 +188,10 @@ async function ensureRegistrationExamExists(examId: string) {
   throw new McqExamError(404, "This examination is no longer available.");
 }
 
-export async function listMcqExams(page: number, batchId?: string, kind?: McqExamKind) {
+const nameCollation = { locale: "en", strength: 2 as const, numericOrdering: true };
+const nameDirection = (sort?: McqNameSort): 1 | -1 => (sort === "name-desc" ? -1 : 1);
+
+export async function listMcqExams(page: number, batchId?: string, kind?: McqExamKind, sort?: McqNameSort) {
   await ensureMcqIndexes();
   if (batchId && batchId !== UNASSIGNED_MCQ_BATCH) await requireMcqBatch(batchId);
   if (kind && kind !== "practice" && kind !== "monthly") throw new McqExamError(400, "Invalid assessment type.");
@@ -195,10 +199,11 @@ export async function listMcqExams(page: number, batchId?: string, kind?: McqExa
     ...(batchId ? batchFilter(batchId) : {}),
     ...(kind === "monthly" ? { kind: "monthly" } : kind === "practice" ? { kind: { $ne: "monthly" } } : {}),
   };
+  const cursor = mcqExamsCollection().find(filter);
+  if (sort && sort !== "recent") cursor.collation(nameCollation);
   const [exams, total] = await Promise.all([
-    mcqExamsCollection()
-      .find(filter)
-      .sort({ createdAt: -1, _id: -1 })
+    cursor
+      .sort(sort && sort !== "recent" ? { title: nameDirection(sort), _id: 1 } : { createdAt: -1, _id: -1 })
       .skip((page - 1) * 25)
       .limit(25)
       .toArray(),
@@ -230,13 +235,14 @@ export async function mcqQuizOptions(): Promise<McqQuizOption[]> {
   const exams = await mcqExamsCollection()
     .find(
       { deleting: { $ne: true } },
-      { projection: { id: 1, title: 1, status: 1, batchId: 1, batchIds: 1, kind: 1, createdAt: 1 } },
+      { projection: { id: 1, title: 1, slug: 1, status: 1, batchId: 1, batchIds: 1, kind: 1, createdAt: 1 } },
     )
     .sort({ createdAt: -1 })
     .toArray();
   return exams.map((exam) => ({
     id: exam.id,
     title: exam.title,
+    slug: exam.slug,
     status: mcqExamStatus(exam.status),
     batchId: exam.batchId ?? null,
     batchIds: exam.batchIds ?? (exam.batchId ? [exam.batchId] : []),
@@ -305,12 +311,13 @@ export async function mcqBatchOptions(): Promise<McqBatchOption[]> {
   return batches.map(({ id, title }) => ({ id, title }));
 }
 
-export async function listMcqBatches(page: number): Promise<McqBatchesPage> {
+export async function listMcqBatches(page: number, sort?: McqNameSort): Promise<McqBatchesPage> {
   await ensureMcqIndexes();
+  const cursor = mcqBatchesCollection().find({});
+  if (sort && sort !== "recent") cursor.collation(nameCollation);
   const [batches, total, unassigned] = await Promise.all([
-    mcqBatchesCollection()
-      .find({})
-      .sort({ createdAt: -1, _id: -1 })
+    cursor
+      .sort(sort && sort !== "recent" ? { title: nameDirection(sort), _id: 1 } : { createdAt: -1, _id: -1 })
       .skip((page - 1) * 25)
       .limit(25)
       .toArray(),
@@ -807,7 +814,7 @@ function resultDate(value: string | undefined, end: boolean) {
 }
 
 /** Quiz participants are identified by the normalized mobile saved with each attempt. */
-export async function listMcqStudents(page: number, search?: string): Promise<McqStudentsPage> {
+export async function listMcqStudents(page: number, search?: string, sort?: McqNameSort): Promise<McqStudentsPage> {
   const q = searchPattern(search);
   const pipeline = [
     { $sort: { startedAt: -1, _id: -1 } },
@@ -822,14 +829,14 @@ export async function listMcqStudents(page: number, search?: string): Promise<Mc
     ...(q
       ? [{ $match: { $or: [{ name: { $regex: q, $options: "i" } }, { _id: { $regex: q, $options: "i" } }] } }]
       : []),
-    { $sort: { lastActivity: -1, _id: 1 } },
+    { $sort: sort && sort !== "recent" ? { name: nameDirection(sort), _id: 1 } : { lastActivity: -1, _id: 1 } },
     { $facet: { items: [{ $skip: (page - 1) * 25 }, { $limit: 25 }], count: [{ $count: "total" }] } },
   ];
   const [result] = await mcqAttemptsCollection()
     .aggregate<{
       items: { _id: string; name: string; lastActivity: string; completedAttempts: number }[];
       count: { total: number }[];
-    }>(pipeline)
+    }>(pipeline, sort && sort !== "recent" ? { collation: nameCollation } : undefined)
     .toArray();
   return {
     items: (result?.items ?? []).map(({ _id, ...student }) => ({ mobile: _id, ...student })),
@@ -897,10 +904,15 @@ export async function mcqExamResults(
     ...(q ? { $or: [{ studentName: new RegExp(q, "i") }, { mobile: new RegExp(q, "i") }] } : {}),
     ...(from || to ? { submittedAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}),
   };
+  const cursor = mcqAttemptsCollection().find(filter);
+  if (filters.sort && filters.sort !== "recent") cursor.collation(nameCollation);
   const [attempts, total, counts] = await Promise.all([
-    mcqAttemptsCollection()
-      .find(filter)
-      .sort({ submittedAt: -1, _id: -1 })
+    cursor
+      .sort(
+        filters.sort && filters.sort !== "recent"
+          ? { studentName: nameDirection(filters.sort), _id: 1 }
+          : { submittedAt: -1, _id: -1 },
+      )
       .skip((page - 1) * 50)
       .limit(50)
       .toArray(),

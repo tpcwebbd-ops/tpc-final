@@ -38,7 +38,7 @@ export default function McqBatchDialog({ batch, onClose }: { batch?: McqBatchOpt
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[70] bg-stone-950/50 backdrop-blur-sm" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[80] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-sm border border-[#eadfca] bg-white p-5 shadow-2xl outline-none">
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[80] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xm border border-[#eadfca] bg-white p-5 shadow-2xl outline-none">
           <Dialog.Title className="text-lg font-semibold">{batch ? "Edit batch" : "New batch"}</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-stone-600">Enter a name for this batch.</Dialog.Description>
           <form className="mt-4 space-y-4" onSubmit={(event) => void submit(event)}>

@@ -37,7 +37,7 @@ export default function McqResultView({ result, detail }: { result: McqResult; d
           <Download className="h-4 w-4" /> {downloading ? "Creating PDF…" : "Download result PDF"}
         </button>
       </header>
-      <dl className="grid gap-4 rounded-sm border border-[#eadfca] bg-[#fffaf0] p-5 sm:grid-cols-2">
+      <dl className="grid gap-4 rounded-xm border border-[#eadfca] bg-[#fffaf0] p-5 sm:grid-cols-2">
         <div>
           <dt className="text-sm text-stone-500">Student</dt>
           <dd className="mt-1 break-words font-semibold">{result.studentName}</dd>
@@ -62,12 +62,12 @@ export default function McqResultView({ result, detail }: { result: McqResult; d
         <section className="space-y-3">
           <h3 className="font-semibold">Question-wise time and answers</h3>
           {detail.questions.map((question, index) => (
-            <article className="rounded-sm border border-[#eadfca] p-4" key={question.id}>
+            <article className="rounded-xm border border-[#eadfca] p-4" key={question.id}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h4 className="min-w-0 flex-1 whitespace-pre-wrap break-words font-medium">
                   {index + 1}. {question.question}
                 </h4>
-                <span className="shrink-0 rounded-sm bg-amber-50 px-2 py-1 text-sm text-amber-900">
+                <span className="shrink-0 rounded-xm bg-amber-50 px-2 py-1 text-sm text-amber-900">
                   {mcqDuration(detail.questionTimesMs[index])} ({(detail.questionTimesMs[index] / 1000).toFixed(2)}s)
                 </span>
               </div>

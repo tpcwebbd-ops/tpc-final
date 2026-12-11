@@ -5,7 +5,7 @@
 */
 
 import { authorizeMcqAdmin, mcqError, mcqJson, mcqPage } from "@/app/api/lib/mcq-exam-access";
-import { McqExamError, type McqExamKind, type McqExamStatus } from "@/lib/dashboard/mcq-exams";
+import { McqExamError, type McqExamKind, type McqExamStatus, type McqNameSort } from "@/lib/dashboard/mcq-exams";
 import {
   assignMcqExam,
   deleteMcqExam,
@@ -31,16 +31,20 @@ export async function GET(request: Request) {
     if (denied) return denied;
     const params = new URL(request.url).searchParams;
     const id = params.get("id");
+    const sortValue = params.get("sort");
+    if (sortValue && !["recent", "name-asc", "name-desc"].includes(sortValue))
+      throw new McqExamError(400, "Invalid name sort order.");
+    const sort = (sortValue || undefined) as McqNameSort | undefined;
     if (params.get("students") === "true") {
       const mobile = params.get("mobile");
       return mcqJson(
         mobile
           ? await getMcqStudentReport(mobile)
-          : await listMcqStudents(mcqPage(params.get("page")), params.get("q") || undefined),
+          : await listMcqStudents(mcqPage(params.get("page")), params.get("q") || undefined, sort),
       );
     }
     if (params.get("summary") === "true") return mcqJson(await mcqDashboardSummary());
-    if (params.get("batches") === "true") return mcqJson(await listMcqBatches(mcqPage(params.get("page"))));
+    if (params.get("batches") === "true") return mcqJson(await listMcqBatches(mcqPage(params.get("page")), sort));
     if (params.get("options") === "true") return mcqJson(await mcqBatchOptions());
     if (params.get("quizOptions") === "true") return mcqJson(await mcqQuizOptions());
     if (params.get("bank") === "true")
@@ -64,6 +68,7 @@ export async function GET(request: Request) {
           from: params.get("from") || undefined,
           to: params.get("to") || undefined,
           batchId: params.get("batchId") || undefined,
+          sort,
         }),
       );
     if (!id)
@@ -72,6 +77,7 @@ export async function GET(request: Request) {
           mcqPage(params.get("page")),
           params.get("batchId") || undefined,
           (params.get("kind") || undefined) as McqExamKind | undefined,
+          sort,
         ),
       );
     return mcqJson(await getMcqExam(id));

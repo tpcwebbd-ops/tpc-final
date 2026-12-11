@@ -1,4 +1,4 @@
-﻿/*
+/*
 |-----------------------------------------
 | setting up McqDashboardSummary.tsx for the App
 | @author: Toufiquer Rahman<toufiquer.0@gmail.com>
@@ -8,11 +8,12 @@
 
 "use client";
 
-import { ChevronDown, LayoutGrid, Pencil, Plus, Trophy, UsersRound } from "lucide-react";
+import { ChevronDown, Copy, ExternalLink, Pencil, Plus, Trophy, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import { toast } from "@/components/ui/global-toast";
-import type { McqBatchOption, McqExamKind, McqQuizOption } from "@/lib/dashboard/mcq-exams";
+import type { McqBatchOption, McqExamKind, McqNameSort, McqQuizOption } from "@/lib/dashboard/mcq-exams";
+import { mcqSharePath } from "@/lib/dashboard/mcq-short-link";
 import {
   useAssignMcqExamMutation,
   useGetMcqBatchesQuery,
@@ -21,6 +22,8 @@ import {
 } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
 import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
+import { McqBatchDownload } from "./McqDownload";
+import McqNameSortControl from "./McqNameSort";
 
 export default function McqDashboardSummary({
   manage,
@@ -39,7 +42,8 @@ export default function McqDashboardSummary({
 }) {
   const [page, setPage] = useState(1);
   const [columns, setColumns] = useState(2);
-  const batches = useGetMcqBatchesQuery(page);
+  const [sort, setSort] = useState<McqNameSort>("recent");
+  const batches = useGetMcqBatchesQuery({ page, sort });
   const options = useGetMcqQuizOptionsQuery();
   const summary = useGetMcqSummaryQuery();
   const [assign, assigning] = useAssignMcqExamMutation();
@@ -66,7 +70,7 @@ export default function McqDashboardSummary({
   return (
     <div className="space-y-7">
       {!manage && (
-        <section className="rounded-2xl border border-[#eadfca] bg-[#fffdfa] p-5 sm:p-6">
+        <section className="rounded-xm border border-[#eadfca] bg-[#fffdfa] p-5 sm:p-6">
           <div className="mb-5">
             <p className="text-xs font-bold uppercase tracking-[.16em] text-amber-700">Overview</p>
             <h2 className="mt-1 text-xl font-semibold text-stone-900">Student Summary</h2>
@@ -75,7 +79,7 @@ export default function McqDashboardSummary({
           {summary.error && <McqError error={summary.error} retry={() => void summary.refetch()} />}
           <div className="grid gap-3 md:grid-cols-3">
             {metrics.map((metric) => (
-              <div key={metric.title} className="rounded-xl border border-[#eee4d3] bg-white p-4">
+              <div key={metric.title} className="rounded-xm border border-[#eee4d3] bg-white p-4">
                 <p className="text-sm font-medium text-stone-500">{metric.title}</p>
                 <p className="mt-2 text-3xl font-semibold tracking-tight text-stone-900">{metric.value ?? "—"}</p>
                 <p className="mt-1 text-xs text-stone-500">{metric.caption}</p>
@@ -84,7 +88,7 @@ export default function McqDashboardSummary({
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {highlights.map(([label, item]) => (
-              <div key={label} className="rounded-xl bg-[#f8f2e8] p-4">
+              <div key={label} className="rounded-xm bg-[#f8f2e8] p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">{label}</p>
                 <p className="mt-2 break-words text-sm font-semibold text-stone-800">
                   {item?.title ?? "No results yet"}
@@ -92,6 +96,56 @@ export default function McqDashboardSummary({
                 <p className="mt-1 text-xs text-amber-800">{item ? `${item.average}% average` : "—"}</p>
               </div>
             ))}
+          </div>
+          <div className="mt-5 grid gap-4 lg:grid-cols-2">
+            <div className="rounded-xm border border-[#eee4d3] bg-white p-4 sm:p-5">
+              <h3 className="font-semibold text-stone-900">Student participation</h3>
+              <p className="mt-1 text-xs text-stone-500">
+                Students with a completed assessment, compared with all participants.
+              </p>
+              <div className="mt-5 space-y-4">
+                {metrics.map((metric) => {
+                  const value = metric.value ?? 0;
+                  const percent = stats?.students ? Math.min(100, (value / stats.students) * 100) : 0;
+                  return (
+                    <div key={metric.title}>
+                      <div className="mb-1.5 flex justify-between gap-3 text-xs">
+                        <span className="font-medium text-stone-700">{metric.title}</span>
+                        <span className="font-semibold text-amber-800">{metric.value ?? "—"}</span>
+                      </div>
+                      <div className="h-2.5 overflow-hidden rounded-full bg-[#f2e9dc]">
+                        <div className="h-full rounded-full bg-amber-700" style={{ width: `${percent}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="rounded-xm border border-[#eee4d3] bg-white p-4 sm:p-5">
+              <h3 className="font-semibold text-stone-900">Assessment performance</h3>
+              <p className="mt-1 text-xs text-stone-500">
+                Average scores for the highest and lowest performing assessments.
+              </p>
+              <div className="mt-5 space-y-4">
+                {highlights.map(([label, item]) => (
+                  <div key={label}>
+                    <div className="mb-1.5 flex justify-between gap-3 text-xs">
+                      <span className="min-w-0 truncate font-medium text-stone-700" title={item?.title}>
+                        {label}
+                        {item ? ` · ${item.title}` : ""}
+                      </span>
+                      <span className="shrink-0 font-semibold text-amber-800">{item ? `${item.average}%` : "—"}</span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-[#f2e9dc]">
+                      <div
+                        className="h-full rounded-full bg-[#c46b34]"
+                        style={{ width: `${item ? Math.max(0, Math.min(100, item.average)) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
           <p className="mt-3 text-xs text-stone-500">
             Performance uses each student’s latest completed attempt per assessment.
@@ -107,19 +161,31 @@ export default function McqDashboardSummary({
               {batches.currentData?.total ?? "—"} batches · Expand a card to see assessments
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <McqNameSortControl
+              label="batches"
+              value={sort}
+              onChange={(value) => {
+                setSort(value);
+                setPage(1);
+              }}
+            />
             <span className="mr-1 text-xs font-medium text-stone-500">Columns</span>
             {[1, 2, 3, 4].map((n) => (
               <button
                 key={n}
                 aria-label={`${n} column${n > 1 ? "s" : ""}`}
+                title={`${n} column${n > 1 ? "s" : ""}`}
                 aria-pressed={columns === n}
                 onClick={() => setColumns(n)}
                 type="button"
-                className={`flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-xs font-semibold transition ${columns === n ? "border-amber-700 bg-amber-800 text-white shadow-sm" : "border-[#e7dbc7] bg-white text-stone-600 hover:border-amber-500"}`}
+                className={`flex h-9 min-w-9 items-center justify-center rounded-xm border px-2 text-xs font-semibold transition ${columns === n ? "border-amber-700 bg-amber-800 text-white shadow-sm" : "border-[#e7dbc7] bg-white text-stone-600 hover:border-amber-500"}`}
               >
-                <LayoutGrid className="mr-1 h-3.5 w-3.5" />
-                {n}
+                <span aria-hidden="true" className="flex h-4 w-5 gap-px">
+                  {Array.from({ length: n }, (_, index) => (
+                    <span key={index} className="h-full min-w-0 flex-1 border border-current" />
+                  ))}
+                </span>
               </button>
             ))}
           </div>
@@ -128,7 +194,7 @@ export default function McqDashboardSummary({
         {options.error && <McqError error={options.error} retry={() => void options.refetch()} />}
         {batches.isFetching && !batches.currentData && <p className="text-sm text-stone-500">Loading batches…</p>}
         {batches.currentData && !batches.currentData.items.length && (
-          <p className="rounded-xl border border-dashed border-[#dfcfb3] p-8 text-center text-sm text-stone-500">
+          <p className="rounded-xm border border-dashed border-[#dfcfb3] p-8 text-center text-sm text-stone-500">
             No batches yet.
           </p>
         )}
@@ -138,7 +204,7 @@ export default function McqDashboardSummary({
           {batches.currentData?.items.map((batch) => (
             <article
               key={batch.id}
-              className="min-w-0 rounded-xl border border-[#eadfca] bg-white p-5 shadow-[0_8px_24px_-20px_rgba(120,53,15,.45)]"
+              className="min-w-0 rounded-xm border border-[#eadfca] bg-white p-5 shadow-[0_8px_24px_-20px_rgba(120,53,15,.45)]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -148,7 +214,7 @@ export default function McqDashboardSummary({
                 {manage && canUpdate && (
                   <button
                     aria-label={`Edit ${batch.title}`}
-                    className="rounded-lg p-2 text-stone-500 hover:bg-amber-50 hover:text-amber-800"
+                    className="rounded-xm p-2 text-stone-500 hover:bg-amber-50 hover:text-amber-800"
                     onClick={() => onEditBatch(batch)}
                     type="button"
                   >
@@ -157,12 +223,12 @@ export default function McqDashboardSummary({
                 )}
               </div>
               <div className="my-4 grid grid-cols-2 gap-2">
-                <div className="rounded-lg bg-[#faf6ee] p-3">
+                <div className="rounded-xm bg-[#faf6ee] p-3">
                   <UsersRound className="mb-2 h-4 w-4 text-amber-700" />
                   <p className="text-lg font-semibold">{batch.students}</p>
                   <p className="text-xs text-stone-500">Participants</p>
                 </div>
-                <div className="rounded-lg bg-[#faf6ee] p-3">
+                <div className="rounded-xm bg-[#faf6ee] p-3">
                   <Trophy className="mb-2 h-4 w-4 text-amber-700" />
                   <p className="truncate text-sm font-semibold" title={batch.topStudent?.name}>
                     {batch.topStudent?.name ?? "—"}
@@ -179,19 +245,24 @@ export default function McqDashboardSummary({
                   batchId={batch.id}
                   quizzes={options.currentData ?? []}
                   manage={manage && canUpdate}
+                  showLinks={manage}
+                  sort={sort}
                   busy={assigning.isLoading}
                   onChange={change}
                   onResults={onResults}
                 />
               ))}
               {manage && (
-                <button
-                  className="mt-4 text-xs font-semibold text-amber-800 hover:underline"
-                  onClick={() => onResults(batch.id)}
-                  type="button"
-                >
-                  View batch results →
-                </button>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <McqBatchDownload batch={batch} />
+                  <button
+                    className="text-xs font-semibold text-amber-800 hover:underline"
+                    onClick={() => onResults(batch.id)}
+                    type="button"
+                  >
+                    View batch results →
+                  </button>
+                </div>
               )}
             </article>
           ))}
@@ -221,6 +292,8 @@ function AssessmentSection({
   batchId,
   quizzes,
   manage,
+  showLinks,
+  sort,
   busy,
   onChange,
   onResults,
@@ -229,14 +302,24 @@ function AssessmentSection({
   batchId: string;
   quizzes: McqQuizOption[];
   manage: boolean;
+  showLinks: boolean;
+  sort: McqNameSort;
   busy: boolean;
   onChange: (id: string, batchId: string, action: "add" | "remove") => void;
   onResults: (batchId: string, quizId?: string) => void;
 }) {
   const [selected, setSelected] = useState("");
   const relevant = quizzes.filter((q) => (q.kind ?? "practice") === kind);
-  const assigned = relevant.filter((q) => (q.batchIds ?? (q.batchId ? [q.batchId] : [])).includes(batchId));
-  const available = relevant.filter((q) => !assigned.includes(q));
+  const sorted =
+    sort === "recent"
+      ? relevant
+      : [...relevant].sort(
+          (a, b) =>
+            (sort === "name-desc" ? -1 : 1) *
+            a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }),
+        );
+  const assigned = sorted.filter((q) => (q.batchIds ?? (q.batchId ? [q.batchId] : [])).includes(batchId));
+  const available = sorted.filter((q) => !assigned.includes(q));
   return (
     <details className="group border-t border-[#f0e8db] py-3">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-stone-700">
@@ -249,24 +332,27 @@ function AssessmentSection({
       <div className="space-y-2 pt-3">
         {assigned.length ? (
           assigned.map((q) => (
-            <div key={q.id} className="flex items-center justify-between gap-2 rounded-lg bg-[#faf7f1] p-2 text-xs">
-              <button
-                className="min-w-0 break-words text-left font-medium text-amber-900 hover:underline"
-                onClick={() => onResults(batchId, q.id)}
-                type="button"
-              >
-                {q.title}
-              </button>
-              {manage && (
+            <div key={q.id} className="rounded-xm border border-[#f0e8db] bg-[#faf7f1] p-3 text-xs">
+              <div className="flex items-start justify-between gap-2">
                 <button
-                  disabled={busy}
-                  onClick={() => onChange(q.id, batchId, "remove")}
-                  className="shrink-0 text-stone-500 hover:text-red-700"
+                  className="min-w-0 break-words text-left font-medium text-amber-900 hover:underline"
+                  onClick={() => onResults(batchId, q.id)}
                   type="button"
                 >
-                  Remove
+                  {q.title}
                 </button>
-              )}
+                {manage && (
+                  <button
+                    disabled={busy}
+                    onClick={() => onChange(q.id, batchId, "remove")}
+                    className="shrink-0 text-stone-500 hover:text-red-700"
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              {showLinks && q.slug && <AssessmentShareLink title={q.title} slug={q.slug} />}
             </div>
           ))
         ) : (
@@ -302,5 +388,40 @@ function AssessmentSection({
         )}
       </div>
     </details>
+  );
+}
+
+function AssessmentShareLink({ title, slug }: { title: string; slug: string }) {
+  const path = mcqSharePath(slug);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(new URL(path, window.location.origin).href);
+      toast.success("Assessment link copied.");
+    } catch {
+      toast.error("Unable to copy the link. Open the link to copy it from your browser.");
+    }
+  }
+  return (
+    <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-[#eadfca] pt-2.5">
+      <span className="text-stone-500">Share link</span>
+      <a
+        className="inline-flex min-w-0 flex-1 items-center gap-1 text-amber-800 hover:underline"
+        href={path}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Open share link for ${title}`}
+      >
+        <span className="truncate">{path}</span>
+        <ExternalLink className="h-3 w-3 shrink-0" />
+      </a>
+      <button
+        aria-label={`Copy share link for ${title}`}
+        className="inline-flex shrink-0 items-center gap-1 rounded-xm border border-[#e7dbc7] bg-white px-2 py-1.5 font-semibold text-amber-900 transition hover:border-amber-500 hover:bg-amber-50"
+        onClick={() => void copy()}
+        type="button"
+      >
+        <Copy className="h-3.5 w-3.5" /> Copy
+      </button>
+    </div>
   );
 }

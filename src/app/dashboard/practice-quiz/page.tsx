@@ -1,4 +1,4 @@
-﻿/*
+/*
 |-----------------------------------------
 | setting up page.tsx for the App
 | @author: Toufiquer Rahman<toufiquer.0@gmail.com>
@@ -70,8 +70,8 @@ export default function McqExaminationsPage() {
   if (permissions.isSessionPending || (permissions.isLoading && !permissions.data))
     return <LoadingState label="Loading practice quiz" />;
   return (
-    <main className="min-h-[calc(100vh-65px)] flex-1 bg-[#fffaf0] px-4 py-6 sm:px-6 lg:px-10">
-      <section className="mx-auto max-w-[1500px] rounded-2xl border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-7">
+    <main className="mcq-dashboard min-h-[calc(100vh-65px)] flex-1 bg-[#fffaf0] px-4 py-6 sm:px-6 lg:px-10">
+      <section className="mx-auto max-w-[1500px] rounded-xm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-7">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <Link className="text-xs font-medium text-amber-800 hover:underline" href="/dashboard">
@@ -120,7 +120,7 @@ export default function McqExaminationsPage() {
                   </p>
                 </div>
                 {exam.currentData.questions.map((q, i) => (
-                  <article key={q.id} className="rounded-xl border border-[#eadfca] bg-[#fffdfa] p-4">
+                  <article key={q.id} className="rounded-xm border border-[#eadfca] bg-[#fffdfa] p-4">
                     <p className="font-semibold">
                       {i + 1}. {q.question}
                     </p>

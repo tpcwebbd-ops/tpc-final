@@ -1,4 +1,4 @@
-﻿/*
+/*
 |-----------------------------------------
 | setting up student assessment history and performance reports
 |-----------------------------------------
@@ -9,7 +9,7 @@ import { ArrowLeft, Download, Eye, Search, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { toast } from "@/components/ui/global-toast";
-import { mcqDate, mcqDuration, type McqStudentReport } from "@/lib/dashboard/mcq-exams";
+import { mcqDate, mcqDuration, type McqNameSort, type McqStudentReport } from "@/lib/dashboard/mcq-exams";
 import { downloadMcqStudentReport, studentReportAverage } from "@/lib/dashboard/mcq-student-report";
 import {
   useGetMcqResultQuery,
@@ -18,6 +18,7 @@ import {
 } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
 import { McqError, McqPagination } from "./mcq-ui";
+import McqNameSortControl from "./McqNameSort";
 import McqResultView from "./McqResultView";
 
 export default function McqStudents() {
@@ -25,7 +26,8 @@ export default function McqStudents() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [student, setStudent] = useState("");
-  const students = useGetMcqStudentsQuery({ page, q: query || undefined }, { skip: !!student });
+  const [sort, setSort] = useState<McqNameSort>("recent");
+  const students = useGetMcqStudentsQuery({ page, q: query || undefined, sort }, { skip: !!student });
   const report = useGetMcqStudentReportQuery(student, { skip: !student });
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -70,15 +72,25 @@ export default function McqStudents() {
           <Search className="h-4 w-4" /> Search
         </button>
       </form>
+      <div className="flex justify-end">
+        <McqNameSortControl
+          label="students"
+          value={sort}
+          onChange={(value) => {
+            setSort(value);
+            setPage(1);
+          }}
+        />
+      </div>
       {students.error && <McqError error={students.error} retry={() => void students.refetch()} />}
       {students.isFetching && !students.currentData && <p className="text-sm text-stone-500">Loading students…</p>}
       {!students.isFetching && !students.error && !students.currentData?.items.length && (
-        <div className="rounded-xl border border-dashed border-[#dfcfb3] p-10 text-center text-sm text-stone-500">
+        <div className="rounded-xm border border-dashed border-[#dfcfb3] p-10 text-center text-sm text-stone-500">
           No students found.
         </div>
       )}
       {!!students.currentData?.items.length && (
-        <div className="overflow-x-auto rounded-xl border border-[#eadfca]">
+        <div className="overflow-x-auto rounded-xm border border-[#eadfca]">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Quiz and monthly test students</caption>
             <thead className="bg-[#faf5ec] text-stone-600">
@@ -171,7 +183,7 @@ function StudentReport({ report }: { report: McqStudentReport }) {
       </header>
       <div className="grid gap-3 sm:grid-cols-3">
         {metrics.map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-[#eadfca] bg-[#fffdfa] p-4">
+          <div key={label} className="rounded-xm border border-[#eadfca] bg-[#fffdfa] p-4">
             <p className="text-sm font-medium text-stone-500">{label}</p>
             <p className="mt-2 text-2xl font-semibold text-stone-900">{value}</p>
           </div>
@@ -187,14 +199,14 @@ function StudentReport({ report }: { report: McqStudentReport }) {
         </p>
       </div>
       {!report.results.length && (
-        <div className="rounded-xl border border-dashed border-[#dfcfb3] p-8 text-center text-sm text-stone-500">
+        <div className="rounded-xm border border-dashed border-[#dfcfb3] p-8 text-center text-sm text-stone-500">
           No completed results yet.
         </div>
       )}
       {report.results.map((result) => (
         <article
           key={result.id}
-          className="flex flex-wrap items-center gap-4 rounded-xl border border-[#eadfca] bg-white p-4"
+          className="flex flex-wrap items-center gap-4 rounded-xm border border-[#eadfca] bg-white p-4"
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">

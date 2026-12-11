@@ -24,3 +24,24 @@ Update full page '/dashboard/practice-quiz' with those tabs.
     - Montly Test will be same as Practice Quiz. number and MCQ.
 
 5. Result: use the old one. you do not need to change. 
+------------------------------------------------------------------------------------------------------------
+Take your time and do the task as the following instructions and ensure it will be Good Looking UI and use our own style.
+Update full page '/dashboard/practice-quiz' with those tabs. 
+
+* please use rounded-xm and rounded-full if needed. and do not use others rounded.
+
+1. Summery:
+    - Update Column selector box, Now I can see there are 4 boxes with same design and number [1,2,3,4]. Now Update it remove number and update boxes so User can understand wtih icon. Now use icons or create your own icon for grid boxes.
+    - Please display data in graph view.
+
+2. Batch: 
+    - Add download button so I can download Batch and it's all data in sigle pdf. make sure it will download all data for each batch.
+
+3. Practice Quiz: 
+    - Add download button so I can download practice quiz and it's all data in two pdf. make sure it will download all data for each practice quiz and its answer.
+
+4. Monthly Test:  
+    - Add download button so I can download monthly test and it's all data in two pdf. make sure it will download all data for each monthly test and its answer.
+
+------------------------------------------------------------------------------------------------------------
+Take your time and do the task. Now look at the path carefully '/dashboard/practice-quiz' I want to share short link from batch tabs. Inside batch tabs there are many batch, each batch have many practice quiz and monthly test. Add a short link on each practice quiz and monthly test.

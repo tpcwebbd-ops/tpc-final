@@ -1,4 +1,4 @@
-﻿/*
+/*
 |-----------------------------------------
 | setting up McqLibrary.tsx for the App
 | @author: Toufiquer Rahman<toufiquer.0@gmail.com>
@@ -13,10 +13,12 @@ import { useState } from "react";
 
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
-import type { McqExamKind, McqExamSummary } from "@/lib/dashboard/mcq-exams";
+import type { McqExamKind, McqExamSummary, McqNameSort } from "@/lib/dashboard/mcq-exams";
 import { useDeleteMcqExamMutation, useGetMcqExamsQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
 import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
+import { McqExamDownload } from "./McqDownload";
+import McqNameSortControl from "./McqNameSort";
 
 export default function McqLibrary({
   kind,
@@ -32,7 +34,8 @@ export default function McqLibrary({
   onView: (id: string) => void;
 }) {
   const [page, setPage] = useState(1);
-  const query = useGetMcqExamsQuery({ page, kind });
+  const [sort, setSort] = useState<McqNameSort>("recent");
+  const query = useGetMcqExamsQuery({ page, kind, sort });
   const [remove, removing] = useDeleteMcqExamMutation();
   const confirm = useConfirmDelete();
   const label = kind === "monthly" ? "monthly test" : "practice quiz";
@@ -61,17 +64,27 @@ export default function McqLibrary({
   }
   return (
     <div className="space-y-3">
+      <div className="flex justify-end">
+        <McqNameSortControl
+          label={`${label}s`}
+          value={sort}
+          onChange={(value) => {
+            setSort(value);
+            setPage(1);
+          }}
+        />
+      </div>
       {query.error && <McqError error={query.error} retry={() => void query.refetch()} />}
       {query.isFetching && !query.currentData && <p className="p-6 text-sm text-stone-500">Loading assessments…</p>}
       {!query.isFetching && !query.error && !query.currentData?.items.length && (
-        <div className="rounded-xl border border-dashed border-[#dfcfb3] bg-[#fffdfa] p-10 text-center text-sm text-stone-500">
+        <div className="rounded-xm border border-dashed border-[#dfcfb3] bg-[#fffdfa] p-10 text-center text-sm text-stone-500">
           No {label}s yet. Create one to get started.
         </div>
       )}
       {query.currentData?.items.map((item) => (
         <article
           key={item.id}
-          className="flex flex-wrap items-center gap-4 rounded-xl border border-[#eadfca] bg-white p-4 shadow-sm sm:p-5"
+          className="flex flex-wrap items-center gap-4 rounded-xm border border-[#eadfca] bg-white p-4 shadow-sm sm:p-5"
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -90,6 +103,8 @@ export default function McqLibrary({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <McqExamDownload id={item.id} answers={false} />
+            <McqExamDownload id={item.id} answers />
             <button className="secondary-button" onClick={() => onView(item.id)} type="button">
               <Eye className="h-4 w-4" /> View
             </button>

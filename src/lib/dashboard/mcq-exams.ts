@@ -9,6 +9,7 @@ export const DEFAULT_MCQ_MARKS = 2;
 export const MAX_MCQ_QUESTIONS = 200;
 export const UNASSIGNED_MCQ_BATCH = "__unassigned__";
 export type McqExamKind = "practice" | "monthly";
+export type McqNameSort = "recent" | "name-asc" | "name-desc";
 export type McqExamStatus = "draft" | "running" | "closed";
 export const mcqExamStatus = (status?: McqExamStatus): McqExamStatus => status ?? "running";
 export type McqQuestion = {
@@ -101,6 +102,7 @@ export type McqBatchesPage = { items: McqBatchSummary[]; total: number; unassign
 export type McqQuizOption = {
   id: string;
   title: string;
+  slug: string;
   status: McqExamStatus;
   batchId: string | null;
   batchIds?: string[];
@@ -122,8 +124,16 @@ export type McqDashboardSummary = {
   worstMonthly?: { title: string; average: number } | null;
   topBatches: { id: string; title: string; average: number; students: number }[];
 };
-export type McqResultFilters = { id?: string; batchId?: string; q?: string; from?: string; to?: string; page: number };
-export type McqExamListFilters = { page: number; batchId?: string; kind?: McqExamKind };
+export type McqResultFilters = {
+  id?: string;
+  batchId?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+  page: number;
+  sort?: McqNameSort;
+};
+export type McqExamListFilters = { page: number; batchId?: string; kind?: McqExamKind; sort?: McqNameSort };
 export type McqBankFilters = { id?: string; excludeId?: string; status?: McqExamStatus; q?: string; page: number };
 
 // Attempts saved before configurable marks used one mark per question.

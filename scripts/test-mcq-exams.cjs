@@ -107,11 +107,16 @@ function collection() {
     countDocuments: async (filter) => store.rows.filter((row) => matches(row, filter)).length,
     find(filter) {
       let order = {},
+        collation,
         skip = 0,
         limit = Infinity;
       return {
         sort(value) {
           order = value;
+          return this;
+        },
+        collation(value) {
+          collation = value;
           return this;
         },
         skip(value) {
@@ -128,7 +133,15 @@ function collection() {
               .filter((row) => matches(row, filter))
               .sort((a, b) => {
                 for (const [key, direction] of Object.entries(order))
-                  if (a[key] !== b[key]) return (a[key] > b[key] ? 1 : -1) * direction;
+                  if (a[key] !== b[key]) {
+                    const comparison =
+                      collation && typeof a[key] === "string" && typeof b[key] === "string"
+                        ? a[key].localeCompare(b[key], "en", { sensitivity: "base", numeric: true })
+                        : a[key] > b[key]
+                          ? 1
+                          : -1;
+                    if (comparison) return comparison * direction;
+                  }
                 return 0;
               })
               .slice(skip, skip + limit),
@@ -136,7 +149,7 @@ function collection() {
         },
       };
     },
-    aggregate(pipeline) {
+    aggregate(pipeline, options) {
       let rows = clone(store.rows);
       for (const stage of pipeline) {
         if (stage.$match) rows = rows.filter((row) => matches(row, stage.$match));
@@ -161,7 +174,15 @@ function collection() {
             for (const [key, dir] of Object.entries(stage.$sort)) {
               const av = pathValue(a, key),
                 bv = pathValue(b, key);
-              if (av !== bv) return (av > bv ? 1 : -1) * dir;
+              if (av !== bv) {
+                const comparison =
+                  options?.collation && typeof av === "string" && typeof bv === "string"
+                    ? av.localeCompare(bv, "en", { sensitivity: "base", numeric: true })
+                    : av > bv
+                      ? 1
+                      : -1;
+                if (comparison) return comparison * dir;
+              }
             }
             return 0;
           });
@@ -436,6 +457,155 @@ async function finish(exam, token, registration = register()) {
       assert.equal(saved, "student-report-01622222222.pdf");
     } finally {
       global.document = previousDocument;
+    }
+  });
+  await check("assessment and batch PDFs retain questions, answers, and results across pages", async () => {
+    const drawn = [];
+    let pages = 1;
+    let saved = "";
+    const context = {
+      fillRect() {},
+      drawImage() {},
+      fillText(value) {
+        drawn.push(value);
+      },
+      measureText(value) {
+        return { width: value.length * 10 };
+      },
+    };
+    const previousDocument = global.document;
+    global.document = {
+      fonts: { ready: Promise.resolve() },
+      createElement: () => ({ getContext: () => context, toDataURL: () => "data:image/jpeg;base64,AA==" }),
+    };
+    class Pdf {
+      addPage() {
+        pages++;
+      }
+      addImage() {}
+      save(name) {
+        saved = name;
+      }
+    }
+    try {
+      const exports = load("src/lib/dashboard/mcq-export.ts", {
+        jspdf: { jsPDF: Pdf },
+        "./exam-marksheet": { marksheetLogo: async () => ({ width: 100, height: 40 }) },
+        "./mcq-exams": rules,
+      });
+      const date = "2026-11-11T06:00:00.000Z";
+      const questions = Array.from({ length: 70 }, (_, index) => ({
+        id: `q${index}`,
+        question: `Question ${index}`,
+        options: [`Right ${index}`, `Wrong ${index}`, "Other"],
+        correctOptionIndex: 0,
+        marks: 2,
+      }));
+      const exam = {
+        id: "exam",
+        title: "Long quiz",
+        slug: "long-quiz",
+        status: "running",
+        kind: "practice",
+        maxAttempts: 3,
+        createdAt: date,
+        updatedAt: date,
+        batchId: "batch",
+        questions,
+      };
+      await exports.downloadMcqExamPdf(exam, false);
+      assert.ok(pages > 1);
+      assert.ok(questions.every((q) => drawn.some((line) => line.includes(q.question))));
+      assert.equal(saved, "Long quiz-questions.pdf");
+      drawn.length = 0;
+      await exports.downloadMcqExamPdf(exam, true);
+      assert.ok(questions.every((q) => drawn.some((line) => line.includes(q.options[0]))));
+      assert.equal(saved, "Long quiz-answers.pdf");
+      drawn.length = 0;
+      const results = Array.from({ length: 55 }, (_, index) => ({
+        id: `r${index}`,
+        examId: exam.id,
+        examTitle: exam.title,
+        studentName: `Student ${index}`,
+        mobile: `01700000${index}`,
+        attemptNumber: 1,
+        startedAt: date,
+        submittedAt: date,
+        score: 2,
+        totalMarks: 2,
+        totalTimeMs: 1000,
+        questions: [questions[0]],
+        answers: [0],
+        questionTimesMs: [1000],
+      }));
+      await exports.downloadMcqBatchPdf(
+        { id: "batch", title: "Batch", createdAt: date, updatedAt: date, students: 55, completedAttempts: 55 },
+        [exam],
+        results,
+      );
+      assert.ok(results.every((result) => drawn.some((line) => line.includes(result.studentName))));
+      assert.equal(saved, "Batch-batch-report.pdf");
+    } finally {
+      global.document = previousDocument;
+    }
+  });
+  await check("name sorting spans pages for batches, assessments, students, and results", async () => {
+    const saved = [exams.rows, batches.rows, attempts.rows];
+    try {
+      const date = "2026-11-11T06:00:00.000Z";
+      batches.rows = [];
+      exams.rows = [];
+      attempts.rows = [];
+      for (let index = 55; index >= 1; index--) {
+        const batch = await service.saveMcqBatch({ title: `${index % 2 ? "group" : "Group"} ${index}` });
+        const exam = await service.saveMcqExam({
+          ...input(1),
+          title: `${index % 2 ? "quiz" : "Quiz"} ${index}`,
+          batchId: batch.id,
+        });
+        attempts.rows.push({
+          _id: `result-${index}`,
+          examId: exam.id,
+          examTitle: exam.title,
+          studentName: `${index % 2 ? "student" : "Student"} ${index}`,
+          mobile: `017${String(index).padStart(8, "0")}`,
+          status: "submitted",
+          startedAt: date,
+          submittedAt: date,
+          attemptNumber: 1,
+          score: 2,
+          totalTimeMs: 1000,
+          questions: exam.questions,
+          answers: [0],
+          questionTimesMs: [1000],
+        });
+      }
+      const batchPage = await service.listMcqBatches(2, "name-asc");
+      assert.equal(batchPage.items[0].title.toLowerCase(), "group 26");
+      assert.equal((await service.listMcqBatches(1, "name-desc")).items[0].title.toLowerCase(), "group 55");
+      assert.equal(
+        (await service.listMcqExams(2, undefined, "practice", "name-asc")).items[0].title.toLowerCase(),
+        "quiz 26",
+      );
+      assert.equal(
+        (await service.listMcqExams(1, undefined, "practice", "name-desc")).items[0].title.toLowerCase(),
+        "quiz 55",
+      );
+      assert.equal((await service.listMcqStudents(2, undefined, "name-asc")).items[0].name.toLowerCase(), "student 26");
+      assert.equal(
+        (await service.listMcqStudents(1, undefined, "name-desc")).items[0].name.toLowerCase(),
+        "student 55",
+      );
+      assert.equal(
+        (await service.mcqExamResults(undefined, 2, { sort: "name-asc" })).items[0].studentName.toLowerCase(),
+        "student 51",
+      );
+      assert.equal(
+        (await service.mcqExamResults(undefined, 1, { sort: "name-desc" })).items[0].studentName.toLowerCase(),
+        "student 55",
+      );
+    } finally {
+      [exams.rows, batches.rows, attempts.rows] = saved;
     }
   });
   await check("a batch can contain more than one page of practice quizzes", async () => {
@@ -934,6 +1104,9 @@ async function finish(exam, token, registration = register()) {
         "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
       }).default;
       const summaryView = load("src/components/mcq/McqDashboardSummary.tsx", {
+        "./McqDownload": { McqBatchDownload: () => null },
+        "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
+        "@/lib/dashboard/mcq-short-link": load("src/lib/dashboard/mcq-short-link.ts"),
         "@/components/ui/global-toast": { toast: {} },
         "@/components/ui/loading-state": loading,
         "@/lib/dashboard/mcq-exams": rules,
@@ -999,6 +1172,7 @@ async function finish(exam, token, registration = register()) {
     const result = await finish(exam, "results-view");
     let query;
     const Results = load("src/components/mcq/McqResults.tsx", {
+      "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
       "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
       "@/components/ui/global-toast": { toast: {} },
       "@/components/ui/loading-state": loading,
@@ -1031,6 +1205,21 @@ async function finish(exam, token, registration = register()) {
     assert.ok(!restricted.includes("Delete result for"));
   });
   await check("each batch card shows participants and assessment sections", async () => {
+    const shortLinks = load("src/lib/dashboard/mcq-short-link.ts");
+    const quiz = {
+      id: "quiz",
+      title: "Practice one",
+      slug: "00112233445566778899aabbccddeeff",
+      batchIds: ["group"],
+      kind: "practice",
+    };
+    const monthly = {
+      id: "monthly",
+      title: "Monthly one",
+      slug: "ffeeddccbbaa99887766554433221100",
+      batchIds: ["group"],
+      kind: "monthly",
+    };
     const batch = {
       id: "group",
       title: "Batch One",
@@ -1040,13 +1229,16 @@ async function finish(exam, token, registration = register()) {
       completedAttempts: 4,
     };
     const Summary = load("src/components/mcq/McqDashboardSummary.tsx", {
+      "./McqDownload": { McqBatchDownload: () => null },
+      "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
+      "@/lib/dashboard/mcq-short-link": shortLinks,
       "@/components/ui/global-toast": { toast: {} },
       "@/components/ui/loading-state": loading,
       "@/lib/dashboard/mcq-exams": rules,
       "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
         useGetMcqBatchesQuery: () => ({ currentData: { items: [batch], total: 1, unassigned: 0 } }),
         useGetMcqBatchOptionsQuery: () => ({ currentData: [batch] }),
-        useGetMcqQuizOptionsQuery: () => ({ currentData: [] }),
+        useGetMcqQuizOptionsQuery: () => ({ currentData: [quiz, monthly] }),
         useAssignMcqExamMutation: () => [() => {}, { isLoading: false }],
         useGetMcqSummaryQuery: () => ({ currentData: { latestResult: null, topBatches: [] } }),
       },
@@ -1055,6 +1247,7 @@ async function finish(exam, token, registration = register()) {
     }).default;
     const html = renderToStaticMarkup(
       React.createElement(Summary, {
+        manage: true,
         canCreate: true,
         canDelete: true,
         canUpdate: true,
@@ -1068,6 +1261,31 @@ async function finish(exam, token, registration = register()) {
     assert.ok(html.includes("Participants"));
     assert.ok(html.includes("Practice quizzes"));
     assert.ok(html.includes("Monthly tests"));
+    assert.ok(html.includes(`href="${shortLinks.mcqSharePath(quiz.slug)}"`));
+    assert.ok(html.includes(`href="${shortLinks.mcqSharePath(monthly.slug)}"`));
+    assert.ok(html.includes("Copy share link for Practice one"));
+    assert.ok(html.includes("Copy share link for Monthly one"));
+  });
+  await check("compact assessment links redirect to the original public slug", async () => {
+    const shortLinks = load("src/lib/dashboard/mcq-short-link.ts");
+    const routes = load("src/app/q/[code]/route.ts", { "@/lib/dashboard/mcq-short-link": shortLinks });
+    const batch = await service.saveMcqBatch({ title: "Share links" });
+    const exam = await service.saveMcqExam({ ...input(), batchId: batch.id });
+    const option = (await service.mcqQuizOptions()).find((item) => item.id === exam.id);
+    assert.equal(option.slug, exam.slug);
+    const code = shortLinks.mcqShortCode(exam.slug);
+    assert.equal(code.length, 22);
+    assert.equal(shortLinks.mcqSlugFromShortCode(code), exam.slug);
+    const response = await routes.GET(new Request(`https://example.com/q/${code}`), {
+      params: Promise.resolve({ code }),
+    });
+    assert.equal(response.status, 307);
+    assert.equal(response.headers.get("location"), `https://example.com/mcq/${exam.slug}`);
+    const invalid = await routes.GET(new Request("https://example.com/q/bad"), {
+      params: Promise.resolve({ code: "bad" }),
+    });
+    assert.equal(invalid.status, 404);
+    assert.equal(shortLinks.mcqSlugFromShortCode(`${code.slice(0, -1)}!`), null);
   });
   await check("the page uses the shared loading state while permissions are loading", async () => {
     const Page = load("src/app/dashboard/practice-quiz/page.tsx", {
@@ -1140,21 +1358,45 @@ async function finish(exam, token, registration = register()) {
             calls.push(["results", ...args]);
             return {};
           },
+          listMcqBatches: async (...args) => {
+            calls.push(["batches", ...args]);
+            return {};
+          },
+          listMcqExams: async (...args) => {
+            calls.push(["exams", ...args]);
+            return {};
+          },
+          listMcqStudents: async (...args) => {
+            calls.push(["students", ...args]);
+            return {};
+          },
         },
       });
       for (const query of [
         "summary=true",
         "options=true",
         "bank=true&id=batch-a&excludeId=batch-b&status=running&q=math&page=2",
-        "results=true&q=student&from=2026-11-01&to=2026-11-30&page=3",
+        "results=true&q=student&from=2026-11-01&to=2026-11-30&page=3&sort=name-desc",
+        "batches=true&page=2&sort=name-asc",
+        "kind=monthly&page=2&sort=name-desc",
+        "students=true&q=ali&page=2&sort=name-asc",
       ])
         assert.equal((await routes.GET(new Request(`http://local?${query}`))).status, 200);
       assert.deepEqual(calls, [
         ["summary"],
         ["options"],
         ["bank", { id: "batch-a", excludeId: "batch-b", status: "running", q: "math", page: 2 }],
-        ["results", undefined, 3, { q: "student", from: "2026-11-01", to: "2026-11-30", batchId: undefined }],
+        [
+          "results",
+          undefined,
+          3,
+          { q: "student", from: "2026-11-01", to: "2026-11-30", batchId: undefined, sort: "name-desc" },
+        ],
+        ["batches", 2, "name-asc"],
+        ["exams", 2, undefined, "monthly", "name-desc"],
+        ["students", 2, "ali", "name-asc"],
       ]);
+      assert.equal((await routes.GET(new Request("http://local?batches=true&sort=invalid"))).status, 400);
     },
   );
   await check("batch creation and quiz assignment use the protected API routes", async () => {

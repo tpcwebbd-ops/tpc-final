@@ -13,7 +13,7 @@ export function mcqApiError(error: unknown) {
 }
 export function McqError({ error, retry }: { error: unknown; retry: () => void }) {
   return (
-    <div className="my-4 rounded-sm bg-red-50 p-3 text-sm text-red-700" role="alert">
+    <div className="my-4 rounded-xm bg-red-50 p-3 text-sm text-red-700" role="alert">
       {mcqApiError(error)}{" "}
       <button className="ml-2 underline" onClick={retry} type="button">
         Retry

@@ -143,7 +143,7 @@ export default function McqExamEditor({
           ))}
         </div>
         {questions.map((question, index) => (
-          <article className="space-y-3 rounded-sm border border-[#eadfca] bg-[#fffdfa] p-4" key={question.id}>
+          <article className="space-y-3 rounded-xm border border-[#eadfca] bg-[#fffdfa] p-4" key={question.id}>
             <header className="flex flex-wrap items-center gap-3">
               <h4 className="mr-auto text-sm font-semibold">Question {index + 1}</h4>
               <label className="flex items-center gap-2 text-sm">
@@ -303,7 +303,7 @@ function McqQuestionBank({
   });
   const selectedQuestions = Object.values(selected);
   return (
-    <section aria-label="Question bank" className="space-y-4 rounded-sm border border-[#eadfca] bg-[#fffdfa] p-4">
+    <section aria-label="Question bank" className="space-y-4 rounded-xm border border-[#eadfca] bg-[#fffdfa] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">Question bank</h3>
         <div className="flex flex-wrap items-center gap-3">
@@ -388,7 +388,7 @@ function McqQuestionBank({
           const key = JSON.stringify([item.examId, item.question.id]);
           const checked = !!selected[key];
           return (
-            <label className="flex gap-3 rounded-sm border border-[#eadfca] bg-white p-3 text-sm" key={key}>
+            <label className="flex gap-3 rounded-xm border border-[#eadfca] bg-white p-3 text-sm" key={key}>
               <input
                 checked={checked}
                 className="mt-1 h-4 w-4 shrink-0 accent-amber-700"
