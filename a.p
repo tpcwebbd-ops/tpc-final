@@ -44,5 +44,3 @@ Update full page '/dashboard/practice-quiz' with those tabs.
     - Add download button so I can download monthly test and it's all data in two pdf. make sure it will download all data for each monthly test and its answer.
 
 ------------------------------------------------------------------------------------------------------------
-Look at the page '/dashboard/practice-quiz' and inside the 'Summery' and 'Batch' tabs you found a section name 'Batch Summary' Now Update the filter grid design as the following instructions. 
-- যে কলাম ফিল্টার যেটা আছে প্রথমে একটা বক্স আছে, তারপরে দ্বিতীয়টা বক্স আছে, তারপর তৃতীয়টা বক্স আছে, সবার আছে চারটা বক্স আছে। খুব সুন্দরভাবে যদি কলাম এসে আমি চাচ্ছি প্রথম বক্সটা হচ্ছে এভাবে থাকবে। মাঝখানে সিঙ্গেল বক্স আছে বাট বক্সগুলো রো বরাবর থাকবে। অর্থাৎ সবার লাস্টে যেটা আছে ওটাকে  নব যদি হয় প্রথমে বসাইলাম। যেন বোঝা যায় যে একটা নেই চারটা একটা নেই চারটা একটা নেই চারটা এইভাবে বক্সগুলোকে ডিজাইন কর

@@ -30,6 +30,7 @@ export type McqExamInput = {
 export type McqExam = McqExamInput & {
   id: string;
   slug: string;
+  shortCode?: string;
   createdAt: string;
   updatedAt: string;
   batchId: string | null;
@@ -89,7 +90,7 @@ export type McqStudentsPage = { items: McqStudentSummary[]; total: number; page:
 export type McqStudentResult = McqAttemptSummary & { kind: McqExamKind };
 export type McqStudentReport = { mobile: string; name: string; results: McqStudentResult[] };
 export type McqResultsPage = { items: McqAttemptSummary[]; total: number; participants: number; page: number };
-export type McqBatchOption = { id: string; title: string };
+export type McqBatchOption = { id: string; title: string; shortCode?: string };
 export type McqBatch = McqBatchOption & { createdAt: string; updatedAt: string };
 export type McqBatchSummary = McqBatch & {
   quizCount: number;
@@ -103,6 +104,7 @@ export type McqQuizOption = {
   id: string;
   title: string;
   slug: string;
+  shortCode?: string;
   status: McqExamStatus;
   batchId: string | null;
   batchIds?: string[];

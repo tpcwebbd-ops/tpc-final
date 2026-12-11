@@ -43,12 +43,70 @@ import {
   mcqAccountsCollection,
   mcqAttemptsCollection,
   mcqBatchesCollection,
+  mcqCodeCountersCollection,
   mcqExamsCollection,
   type McqAttemptDocument,
   type McqExamDocument,
+  type McqBatchDocument,
 } from "@/lib/models/mcq-exams";
 
 const accountId = (examId: string, mobile: string) => JSON.stringify([examId, mobile]);
+async function ensureShortCode<T extends McqExamDocument | McqBatchDocument>(
+  document: T,
+  kind: "batch" | "exam",
+): Promise<T> {
+  if (document.shortCode) return document;
+  let counter;
+  try {
+    counter = await mcqCodeCountersCollection().findOneAndUpdate(
+      { _id: kind },
+      { $inc: { value: 1 } },
+      { upsert: true, returnDocument: "after" },
+    );
+  } catch (error) {
+    // Two first-time allocations can race to insert the same counter.
+    if (!error || typeof error !== "object" || !("code" in error) || error.code !== 11000) throw error;
+    counter = await mcqCodeCountersCollection().findOneAndUpdate(
+      { _id: kind },
+      { $inc: { value: 1 } },
+      { returnDocument: "after" },
+    );
+  }
+  if (!counter || counter.value >= 36 ** 3) throw new McqExamError(409, `No more ${kind} share codes available.`);
+  const shortCode = counter.value.toString(36).toUpperCase().padStart(3, "0");
+  const saved =
+    kind === "batch"
+      ? await mcqBatchesCollection().findOneAndUpdate(
+          { _id: document._id, shortCode: { $exists: false } },
+          { $set: { shortCode } },
+          { returnDocument: "after" },
+        )
+      : await mcqExamsCollection().findOneAndUpdate(
+          { _id: document._id, shortCode: { $exists: false } },
+          { $set: { shortCode } },
+          { returnDocument: "after" },
+        );
+  // Another request may already have assigned a code to this document.
+  const current =
+    saved ??
+    (kind === "batch"
+      ? await mcqBatchesCollection().findOne({ _id: document._id })
+      : await mcqExamsCollection().findOne({ _id: document._id }));
+  if (!current?.shortCode) throw new McqExamError(404, "Share link is no longer available.");
+  return { ...document, shortCode: current.shortCode };
+}
+
+export async function mcqSlugFromSixCharacterCode(code: string): Promise<string | null> {
+  if (!/^[0-9A-Z]{6}$/.test(code)) return null;
+  const batchCode = code.slice(0, 3);
+  const exam = await mcqExamsCollection().findOne({ shortCode: code.slice(3), deleting: { $ne: true } });
+  if (!exam) return null;
+  if (batchCode !== "000") {
+    const batch = await mcqBatchesCollection().findOne({ shortCode: batchCode });
+    if (!batch || !(exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id)) return null;
+  }
+  return exam.slug;
+}
 const examView = ({ _id, deleting, ...exam }: McqExamDocument): McqExam => {
   void _id;
   void deleting;
@@ -201,7 +259,7 @@ export async function listMcqExams(page: number, batchId?: string, kind?: McqExa
   };
   const cursor = mcqExamsCollection().find(filter);
   if (sort && sort !== "recent") cursor.collation(nameCollation);
-  const [exams, total] = await Promise.all([
+  const [foundExams, total] = await Promise.all([
     cursor
       .sort(sort && sort !== "recent" ? { title: nameDirection(sort), _id: 1 } : { createdAt: -1, _id: -1 })
       .skip((page - 1) * 25)
@@ -209,6 +267,7 @@ export async function listMcqExams(page: number, batchId?: string, kind?: McqExa
       .toArray(),
     mcqExamsCollection().countDocuments(filter),
   ]);
+  const exams = await Promise.all(foundExams.map((exam) => ensureShortCode(exam, "exam")));
   const ids = exams.map((exam) => exam.id);
   const counts = await mcqAttemptsCollection()
     .aggregate<{ _id: string; participants: number; completedAttempts: number }>([
@@ -232,17 +291,32 @@ export async function listMcqExams(page: number, batchId?: string, kind?: McqExa
 }
 
 export async function mcqQuizOptions(): Promise<McqQuizOption[]> {
-  const exams = await mcqExamsCollection()
+  await ensureMcqIndexes();
+  const foundExams = await mcqExamsCollection()
     .find(
       { deleting: { $ne: true } },
-      { projection: { id: 1, title: 1, slug: 1, status: 1, batchId: 1, batchIds: 1, kind: 1, createdAt: 1 } },
+      {
+        projection: {
+          id: 1,
+          title: 1,
+          slug: 1,
+          shortCode: 1,
+          status: 1,
+          batchId: 1,
+          batchIds: 1,
+          kind: 1,
+          createdAt: 1,
+        },
+      },
     )
     .sort({ createdAt: -1 })
     .toArray();
+  const exams = await Promise.all(foundExams.map((exam) => ensureShortCode(exam, "exam")));
   return exams.map((exam) => ({
     id: exam.id,
     title: exam.title,
     slug: exam.slug,
+    shortCode: exam.shortCode,
     status: mcqExamStatus(exam.status),
     batchId: exam.batchId ?? null,
     batchIds: exam.batchIds ?? (exam.batchId ? [exam.batchId] : []),
@@ -315,7 +389,7 @@ export async function listMcqBatches(page: number, sort?: McqNameSort): Promise<
   await ensureMcqIndexes();
   const cursor = mcqBatchesCollection().find({});
   if (sort && sort !== "recent") cursor.collation(nameCollation);
-  const [batches, total, unassigned] = await Promise.all([
+  const [foundBatches, total, unassigned] = await Promise.all([
     cursor
       .sort(sort && sort !== "recent" ? { title: nameDirection(sort), _id: 1 } : { createdAt: -1, _id: -1 })
       .skip((page - 1) * 25)
@@ -324,6 +398,7 @@ export async function listMcqBatches(page: number, sort?: McqNameSort): Promise<
     mcqBatchesCollection().countDocuments({}),
     mcqExamsCollection().countDocuments({ ...batchFilter(UNASSIGNED_MCQ_BATCH), deleting: { $ne: true } }),
   ]);
+  const batches = await Promise.all(foundBatches.map((batch) => ensureShortCode(batch, "batch")));
   const ids = batches.map((batch) => batch.id);
   const [quizCounts, studentCounts] = ids.length
     ? await Promise.all([

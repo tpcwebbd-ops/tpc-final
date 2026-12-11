@@ -14,6 +14,7 @@ import { useState } from "react";
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
 import type { McqExamKind, McqExamSummary, McqNameSort } from "@/lib/dashboard/mcq-exams";
+import { mcqSharePath } from "@/lib/dashboard/mcq-short-link";
 import { useDeleteMcqExamMutation, useGetMcqExamsQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
 import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
@@ -54,9 +55,11 @@ export default function McqLibrary({
       toast.error(mcqApiError(error));
     }
   }
-  async function copy(slug: string) {
+  async function copy(item: McqExamSummary) {
     try {
-      await navigator.clipboard.writeText(new URL(`/mcq/${slug}`, window.location.origin).href);
+      await navigator.clipboard.writeText(
+        new URL(mcqSharePath(item.slug, item.shortCode), window.location.origin).href,
+      );
       toast.success("Link copied.");
     } catch {
       toast.error("Unable to copy the link.");
@@ -113,7 +116,7 @@ export default function McqLibrary({
                 <Pencil className="h-4 w-4" /> Edit
               </button>
             )}
-            <button className="secondary-button" onClick={() => void copy(item.slug)} type="button">
+            <button className="secondary-button" onClick={() => void copy(item)} type="button">
               <Copy className="h-4 w-4" /> Copy link
             </button>
             {canDelete && (

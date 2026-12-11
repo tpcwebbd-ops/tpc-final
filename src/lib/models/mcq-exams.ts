@@ -48,11 +48,15 @@ export const mcqExamsCollection = () => database().collection<McqExamDocument>("
 export const mcqBatchesCollection = () => database().collection<McqBatchDocument>("mcq_batches");
 export const mcqAccountsCollection = () => database().collection<McqAccountDocument>("mcq_accounts");
 export const mcqAttemptsCollection = () => database().collection<McqAttemptDocument>("mcq_attempts");
+export const mcqCodeCountersCollection = () =>
+  database().collection<{ _id: string; value: number }>("mcq_short_code_counters");
 
 let indexes: Promise<unknown> | undefined;
 export function ensureMcqIndexes() {
   indexes ??= Promise.all([
     mcqExamsCollection().createIndex({ slug: 1 }, { unique: true }),
+    mcqExamsCollection().createIndex({ shortCode: 1 }, { unique: true, sparse: true }),
+    mcqBatchesCollection().createIndex({ shortCode: 1 }, { unique: true, sparse: true }),
     mcqExamsCollection().createIndex({ batchId: 1, createdAt: -1 }),
     mcqAccountsCollection().createIndex({ examId: 1, mobile: 1 }, { unique: true }),
     mcqAttemptsCollection().createIndex({ examId: 1, status: 1, submittedAt: -1 }),

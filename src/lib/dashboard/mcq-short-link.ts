@@ -25,7 +25,9 @@ export function mcqSlugFromShortCode(code: string): string | null {
   }
 }
 
-export function mcqSharePath(slug: string): string {
+/** The first three characters identify a batch; 000 means no specific batch. */
+export function mcqSharePath(slug: string, quizCode?: string, batchCode = "000"): string {
+  if (/^[0-9A-Z]{3}$/.test(quizCode ?? "") && /^[0-9A-Z]{3}$/.test(batchCode)) return `/q/${batchCode}${quizCode}`;
   const code = mcqShortCode(slug);
   return code ? `/q/${code}` : `/mcq/${encodeURIComponent(slug)}`;
 }

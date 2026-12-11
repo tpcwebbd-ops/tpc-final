@@ -19,6 +19,7 @@ import {
   type McqExamStatus,
   type McqExamSummary,
 } from "@/lib/dashboard/mcq-exams";
+import { mcqSharePath } from "@/lib/dashboard/mcq-short-link";
 import {
   useAssignMcqExamMutation,
   useDeleteMcqExamMutation,
@@ -60,9 +61,11 @@ export default function McqQuizList({
   );
   const items = list.currentData?.items ?? [];
 
-  async function copyLink(slug: string) {
+  async function copyLink(item: McqExamSummary) {
     try {
-      await navigator.clipboard.writeText(new URL(`/mcq/${slug}`, window.location.origin).href);
+      await navigator.clipboard.writeText(
+        new URL(mcqSharePath(item.slug, item.shortCode), window.location.origin).href,
+      );
       toast.success("Public examination link copied.");
     } catch {
       toast.error("Could not copy the link. Open the public exam and copy its address.");
@@ -134,13 +137,13 @@ export default function McqQuizList({
                     <Pencil className="h-4 w-4" /> Edit
                   </button>
                 )}
-                <button className="secondary-button" onClick={() => void copyLink(item.slug)} type="button">
+                <button className="secondary-button" onClick={() => void copyLink(item)} type="button">
                   <Copy className="h-4 w-4" /> Copy link
                 </button>
                 <Link
                   aria-label={`Open public examination: ${item.title}`}
                   className="secondary-button"
-                  href={`/mcq/${item.slug}`}
+                  href={mcqSharePath(item.slug, item.shortCode)}
                   rel="noopener noreferrer"
                   target="_blank"
                 >

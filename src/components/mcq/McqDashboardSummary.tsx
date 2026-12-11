@@ -237,6 +237,7 @@ export default function McqDashboardSummary({
                   key={kind}
                   kind={kind}
                   batchId={batch.id}
+                  batchCode={batch.shortCode}
                   quizzes={options.currentData ?? []}
                   manage={manage && canUpdate}
                   showLinks={manage}
@@ -284,6 +285,7 @@ export default function McqDashboardSummary({
 function AssessmentSection({
   kind,
   batchId,
+  batchCode,
   quizzes,
   manage,
   showLinks,
@@ -294,6 +296,7 @@ function AssessmentSection({
 }: {
   kind: McqExamKind;
   batchId: string;
+  batchCode?: string;
   quizzes: McqQuizOption[];
   manage: boolean;
   showLinks: boolean;
@@ -346,7 +349,9 @@ function AssessmentSection({
                   </button>
                 )}
               </div>
-              {showLinks && q.slug && <AssessmentShareLink title={q.title} slug={q.slug} />}
+              {showLinks && q.slug && (
+                <AssessmentShareLink title={q.title} slug={q.slug} quizCode={q.shortCode} batchCode={batchCode} />
+              )}
             </div>
           ))
         ) : (
@@ -385,8 +390,18 @@ function AssessmentSection({
   );
 }
 
-function AssessmentShareLink({ title, slug }: { title: string; slug: string }) {
-  const path = mcqSharePath(slug);
+function AssessmentShareLink({
+  title,
+  slug,
+  quizCode,
+  batchCode,
+}: {
+  title: string;
+  slug: string;
+  quizCode?: string;
+  batchCode?: string;
+}) {
+  const path = mcqSharePath(slug, quizCode, batchCode);
   async function copy() {
     try {
       await navigator.clipboard.writeText(new URL(path, window.location.origin).href);

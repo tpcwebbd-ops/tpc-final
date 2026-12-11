@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-import { createMcqDemoPdf } from "../src/lib/dashboard/mcq-pdf-demo";
+import { createMcqDemoPdf, MCQ_PDF_REQUIREMENTS } from "../src/lib/dashboard/mcq-pdf-demo";
 import { parseMcqPdfText, pdfItemsToText } from "../src/lib/dashboard/mcq-pdf-import";
 
 const demo = await createMcqDemoPdf();
@@ -21,6 +21,14 @@ assert.deepEqual(
 assert.ok(parsed.every((question) => question.options.length === 4));
 assert.equal(parsed[2].options[0], "Dhaka");
 await task.destroy();
+
+const promptExample = MCQ_PDF_REQUIREMENTS.split("1. What is 2 + 2?")[1].split("\n\nRequirements:")[0];
+const promptQuestions = parseMcqPdfText(`1. What is 2 + 2?${promptExample}`);
+assert.deepEqual(
+  promptQuestions.map((question) => question.correctOptionIndex),
+  [1, 2],
+);
+assert.ok(promptQuestions.every((question) => question.options.length === 4));
 
 const bengali = parseMcqPdfText("১. প্রশ্ন কী?\nক. এক\nখ. দুই\nগ. তিন\nঘ. চার\nউত্তর: খ");
 assert.equal(bengali[0].correctOptionIndex, 1);

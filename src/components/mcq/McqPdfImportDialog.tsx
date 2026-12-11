@@ -6,11 +6,11 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { Download, FileUp } from "lucide-react";
+import { Copy, Download, FileUp } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 
 import type { McqQuestion } from "@/lib/dashboard/mcq-exams";
-import { createMcqDemoPdf } from "@/lib/dashboard/mcq-pdf-demo";
+import { createMcqDemoPdf, MCQ_PDF_REQUIREMENTS } from "@/lib/dashboard/mcq-pdf-demo";
 import { parseMcqPdfText, pdfItemsToText } from "@/lib/dashboard/mcq-pdf-import";
 
 async function downloadDemo() {
@@ -49,6 +49,18 @@ export default function McqPdfImportDialog({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  async function copyRequirements() {
+    setCopied(false);
+    setError("");
+    try {
+      await navigator.clipboard.writeText(MCQ_PDF_REQUIREMENTS);
+      setCopied(true);
+    } catch {
+      setError("Could not copy the requirements. Please check your browser's clipboard permissions and try again.");
+    }
+  }
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -88,16 +100,24 @@ export default function McqPdfImportDialog({
             Download the example, then upload a text-based PDF using the same numbered questions, four options and
             answer format.
           </Dialog.Description>
-          <button
-            className="secondary-button mt-5"
-            disabled={busy}
-            onClick={() =>
-              void downloadDemo().catch(() => setError("Could not download the demo PDF. Please try again."))
-            }
-            type="button"
-          >
-            <Download className="h-4 w-4" /> Download demo PDF
-          </button>
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <button
+              className="secondary-button"
+              disabled={busy}
+              onClick={() =>
+                void downloadDemo().catch(() => setError("Could not download the demo PDF. Please try again."))
+              }
+              type="button"
+            >
+              <Download className="h-4 w-4" /> Download demo PDF
+            </button>
+            <button className="secondary-button" disabled={busy} onClick={() => void copyRequirements()} type="button">
+              <Copy className="h-4 w-4" /> Copy Requirements
+            </button>
+          </div>
+          <p aria-live="polite" className="mt-2 text-xs text-emerald-700" role="status">
+            {copied ? "Requirements copied. Paste them into your AI chat with your PDF." : ""}
+          </p>
           <input
             ref={input}
             accept="application/pdf,.pdf"

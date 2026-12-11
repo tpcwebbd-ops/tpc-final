@@ -27,6 +27,7 @@ function matches(row, filter) {
     const value = pathValue(row, key);
     if (expected instanceof RegExp) return expected.test(value ?? "");
     if (expected && typeof expected === "object") {
+      if ("$exists" in expected) return (value !== undefined) === expected.$exists;
       if ("$regex" in expected) return new RegExp(expected.$regex, expected.$options ?? "").test(value ?? "");
       if ("$ne" in expected) return value !== expected.$ne;
       if ("$in" in expected) return expected.$in.includes(value);
@@ -243,7 +244,8 @@ const rules = load("src/lib/dashboard/mcq-exams.ts");
 const exams = collection(),
   batches = collection(),
   accounts = collection(),
-  attempts = collection();
+  attempts = collection(),
+  codeCounters = collection();
 const service = load("src/lib/services/mcq-exams.ts", {
   "server-only": {},
   "@/lib/dashboard/mcq-exams": rules,
@@ -253,6 +255,7 @@ const service = load("src/lib/services/mcq-exams.ts", {
     mcqBatchesCollection: () => batches,
     mcqAccountsCollection: () => accounts,
     mcqAttemptsCollection: () => attempts,
+    mcqCodeCountersCollection: () => codeCounters,
   },
 });
 const input = (count = 2, maxAttempts) => ({
@@ -548,10 +551,15 @@ async function finish(exam, token, registration = register()) {
       assert.ok(drawn.includes("Total questions: 70    |    Total marks: 140"));
       assert.ok(questions.every((q) => drawn.some((line) => line.includes(q.question))));
       assert.ok(questions.every((q) => drawn.some((line) => line.includes(q.options[0]))));
-      assert.ok(!drawn.some((line) => /Assessment ID|Created:|Updated:|Assigned batch|\(2 marks\)|Wrong \d+/.test(line)));
+      assert.ok(
+        !drawn.some((line) => /Assessment ID|Created:|Updated:|Assigned batch|\(2 marks\)|Wrong \d+/.test(line)),
+      );
       assert.equal(saved, "Long quiz-answers.pdf");
       drawn.length = 0;
-      await exports.downloadMcqExamPdf({ ...exam, questions: [{ ...questions[0], correctOptionIndex: 1, marks: 3 }, questions[1]] }, true);
+      await exports.downloadMcqExamPdf(
+        { ...exam, questions: [{ ...questions[0], correctOptionIndex: 1, marks: 3 }, questions[1]] },
+        true,
+      );
       assert.ok(drawn.includes("Answer: B. Wrong 0"));
       assert.ok(drawn.includes("Marks per question: Varies"));
       assert.ok(drawn.includes("Total questions: 2    |    Total marks: 5"));
@@ -1130,6 +1138,7 @@ async function finish(exam, token, registration = register()) {
         "@/components/ui/global-toast": { toast: {} },
         "@/components/ui/loading-state": loading,
         "@/lib/dashboard/mcq-exams": rules,
+        "@/lib/dashboard/mcq-short-link": load("src/lib/dashboard/mcq-short-link.ts"),
         "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
           useDeleteMcqExamMutation: () => [() => {}, { isLoading: false }],
           useAssignMcqExamMutation: () => [() => {}, { isLoading: false }],
@@ -1245,6 +1254,7 @@ async function finish(exam, token, registration = register()) {
       id: "quiz",
       title: "Practice one",
       slug: "00112233445566778899aabbccddeeff",
+      shortCode: "00A",
       batchIds: ["group"],
       kind: "practice",
     };
@@ -1252,12 +1262,14 @@ async function finish(exam, token, registration = register()) {
       id: "monthly",
       title: "Monthly one",
       slug: "ffeeddccbbaa99887766554433221100",
+      shortCode: "00B",
       batchIds: ["group"],
       kind: "monthly",
     };
     const batch = {
       id: "group",
       title: "Batch One",
+      shortCode: "001",
       quizCount: 2,
       questionCount: 3,
       students: 2,
@@ -1296,14 +1308,18 @@ async function finish(exam, token, registration = register()) {
     assert.ok(html.includes("Participants"));
     assert.ok(html.includes("Practice quizzes"));
     assert.ok(html.includes("Monthly tests"));
-    assert.ok(html.includes(`href="${shortLinks.mcqSharePath(quiz.slug)}"`));
-    assert.ok(html.includes(`href="${shortLinks.mcqSharePath(monthly.slug)}"`));
+    assert.ok(html.includes('href="/q/00100A"'));
+    assert.ok(html.includes('href="/q/00100B"'));
     assert.ok(html.includes("Copy share link for Practice one"));
     assert.ok(html.includes("Copy share link for Monthly one"));
   });
   await check("compact assessment links redirect to the original public slug", async () => {
     const shortLinks = load("src/lib/dashboard/mcq-short-link.ts");
-    const routes = load("src/app/q/[code]/route.ts", { "@/lib/dashboard/mcq-short-link": shortLinks });
+    const routes = load("src/app/q/[code]/route.ts", {
+      "@/lib/dashboard/mcq-short-link": shortLinks,
+      "@/lib/services/mcq-exams": service,
+      "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async () => null },
+    });
     const batch = await service.saveMcqBatch({ title: "Share links" });
     const exam = await service.saveMcqExam({ ...input(), batchId: batch.id });
     const option = (await service.mcqQuizOptions()).find((item) => item.id === exam.id);
@@ -1321,6 +1337,48 @@ async function finish(exam, token, registration = register()) {
     });
     assert.equal(invalid.status, 404);
     assert.equal(shortLinks.mcqSlugFromShortCode(`${code.slice(0, -1)}!`), null);
+    const firstPage = await service.listMcqBatches(1);
+    const allPages = await Promise.all(
+      Array.from({ length: Math.ceil(firstPage.total / 25) }, (_, index) => service.listMcqBatches(index + 1)),
+    );
+    const batchWithCode = allPages.flatMap((page) => page.items).find((item) => item.id === batch.id);
+    const shortPath = shortLinks.mcqSharePath(exam.slug, option.shortCode, batchWithCode.shortCode);
+    assert.match(shortPath, /^\/q\/[A-Z0-9]{6}$/);
+    assert.equal(shortPath, `/q/${batchWithCode.shortCode}${option.shortCode}`);
+    const shortResponse = await routes.GET(new Request(`https://example.com${shortPath}`), {
+      params: Promise.resolve({ code: shortPath.slice(3) }),
+    });
+    assert.equal(shortResponse.headers.get("location"), `https://example.com/mcq/${exam.slug}`);
+    assert.equal(await service.mcqSlugFromSixCharacterCode(`000${option.shortCode}`), exam.slug);
+    assert.equal(await service.mcqSlugFromSixCharacterCode(`ZZZ${option.shortCode}`), null);
+    await service.assignMcqExam(exam.id, batch.id, "remove");
+    assert.equal(await service.mcqSlugFromSixCharacterCode(shortPath.slice(3)), null);
+    assert.equal(await service.mcqSlugFromSixCharacterCode(`000${option.shortCode}`), exam.slug);
+  });
+  await check("short codes remain unique and stable across batches, concurrent reads, and deletion", async () => {
+    const first = await service.saveMcqBatch({ title: "Code A" });
+    const second = await service.saveMcqBatch({ title: "Code B" });
+    const exam = await service.saveMcqExam({ ...input(), batchId: first.id });
+    await service.assignMcqExam(exam.id, second.id, "add");
+    const [optionsA, optionsB] = await Promise.all([service.mcqQuizOptions(), service.mcqQuizOptions()]);
+    const quizCode = optionsA.find((item) => item.id === exam.id).shortCode;
+    assert.equal(optionsB.find((item) => item.id === exam.id).shortCode, quizCode);
+    const firstPage = await service.listMcqBatches(1);
+    const allBatches = (
+      await Promise.all(
+        Array.from({ length: Math.ceil(firstPage.total / 25) }, (_, index) => service.listMcqBatches(index + 1)),
+      )
+    ).flatMap((page) => page.items);
+    const firstCode = allBatches.find((item) => item.id === first.id).shortCode;
+    const secondCode = allBatches.find((item) => item.id === second.id).shortCode;
+    assert.notEqual(firstCode, secondCode);
+    assert.equal(await service.mcqSlugFromSixCharacterCode(firstCode + quizCode), exam.slug);
+    assert.equal(await service.mcqSlugFromSixCharacterCode(secondCode + quizCode), exam.slug);
+    await service.deleteMcqExam(exam.id);
+    assert.equal(await service.mcqSlugFromSixCharacterCode(firstCode + quizCode), null);
+    const replacement = await service.saveMcqExam(input());
+    const replacementCode = (await service.mcqQuizOptions()).find((item) => item.id === replacement.id).shortCode;
+    assert.notEqual(replacementCode, quizCode);
   });
   await check("the page uses the shared loading state while permissions are loading", async () => {
     const Page = load("src/app/dashboard/practice-quiz/page.tsx", {
