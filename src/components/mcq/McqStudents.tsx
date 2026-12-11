@@ -50,8 +50,6 @@ export default function McqStudents() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-[.16em] text-amber-700">Student records</p>
-          <h2 className="mt-1 text-xl font-semibold text-stone-900">Students</h2>
-          <p className="mt-1 text-sm text-stone-500">Students who registered for a practice quiz or monthly test.</p>
         </div>
         <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-900">
           {students.currentData?.total ?? "—"} students

@@ -9,7 +9,6 @@
 "use client";
 
 import { ArrowLeft, Plus } from "lucide-react";
-import Link from "next/link";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { McqError } from "@/components/mcq/mcq-ui";
@@ -74,14 +73,7 @@ export default function McqExaminationsPage() {
       <section className="mx-auto max-w-[1500px] rounded-xm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-7">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Link className="text-xs font-medium text-amber-800 hover:underline" href="/dashboard">
-              Dashboard
-            </Link>
-            <p className="mt-3 text-xs font-bold uppercase tracking-[.18em] text-amber-700">Learning & performance</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Practice Quiz</h1>
-            <p className="mt-2 text-sm text-stone-500">
-              Manage assessments, batches and student progress in one place.
-            </p>
+            <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Practice Quiz</h1>
           </div>
           {!editing &&
             permissions.can("read") &&
@@ -196,9 +188,6 @@ export default function McqExaminationsPage() {
                     <h2 className="text-lg font-semibold text-stone-900">
                       {tab === "practice" ? "Practice quizzes" : "Monthly tests"}
                     </h2>
-                    <p className="mt-1 text-sm text-stone-500">
-                      Create assessments here, then assign them to one or more batches.
-                    </p>
                   </div>
                   <McqLibrary
                     key={tab}

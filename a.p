@@ -44,4 +44,27 @@ Update full page '/dashboard/practice-quiz' with those tabs.
     - Add download button so I can download monthly test and it's all data in two pdf. make sure it will download all data for each monthly test and its answer.
 
 ------------------------------------------------------------------------------------------------------------
-Take your time and do the task. Now look at the path carefully '/dashboard/practice-quiz' I want to share short link from batch tabs. Inside batch tabs there are many batch, each batch have many practice quiz and monthly test. Add a short link on each practice quiz and monthly test.
+Look at the page '/dashboard/practice-quiz' and please those text 
+- 'Dashboard' (Button)
+- 'Learning & performance' 
+- 'Manage assessments, batches and student progress in one place.'
+
+Inside Summery tabs.
+- 'Overview'
+- 'A snapshot of participation and assessment performance.'
+- 'Your groups'
+- '2 batches · Expand a card to see assessments'
+
+Inside Batch tabs
+- 'Your groups'
+- '2 batches · Expand a card to see assessments'
+
+Inside Practice Quiz tabs
+- 'Create assessments here, then assign them to one or more batches.'
+
+Inside Monthly Test tabs
+- 'Create assessments here, then assign them to one or more batches.'
+
+Inside Students tabs
+- 'Students'
+- 'Students who registered for a practice quiz or monthly test.'

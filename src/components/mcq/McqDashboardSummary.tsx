@@ -72,9 +72,7 @@ export default function McqDashboardSummary({
       {!manage && (
         <section className="rounded-xm border border-[#eadfca] bg-[#fffdfa] p-5 sm:p-6">
           <div className="mb-5">
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-amber-700">Overview</p>
-            <h2 className="mt-1 text-xl font-semibold text-stone-900">Student Summary</h2>
-            <p className="mt-1 text-sm text-stone-500">A snapshot of participation and assessment performance.</p>
+            <h2 className="text-xl font-semibold text-stone-900">Student Summary</h2>
           </div>
           {summary.error && <McqError error={summary.error} retry={() => void summary.refetch()} />}
           <div className="grid gap-3 md:grid-cols-3">
@@ -155,11 +153,7 @@ export default function McqDashboardSummary({
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-amber-700">Your groups</p>
-            <h2 className="mt-1 text-xl font-semibold text-stone-900">Batch Summary</h2>
-            <p className="mt-1 text-sm text-stone-500">
-              {batches.currentData?.total ?? "—"} batches · Expand a card to see assessments
-            </p>
+            <h2 className="text-xl font-semibold text-stone-900">Batch Summary</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <McqNameSortControl
