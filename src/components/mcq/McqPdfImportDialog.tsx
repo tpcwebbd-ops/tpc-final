@@ -6,7 +6,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { Copy, Download, FileUp } from "lucide-react";
+import { Copy, Download, FileUp, X } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 
 import type { McqQuestion } from "@/lib/dashboard/mcq-exams";
@@ -94,13 +94,50 @@ export default function McqPdfImportDialog({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[70] bg-stone-950/50 backdrop-blur-sm" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[80] max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xm border border-[#eadfca] bg-white p-6 shadow-2xl outline-none">
-          <Dialog.Title className="text-xl font-semibold text-stone-900">Create a practice quiz</Dialog.Title>
-          <Dialog.Description className="mt-2 text-sm text-stone-600">
-            Download the example, then upload a text-based PDF using the same numbered questions, four options and
-            answer format.
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[80] max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xm border border-[#eadfca] bg-white p-6 shadow-2xl outline-none">
+          <div className="flex items-start justify-between gap-4">
+            <Dialog.Title className="text-xl font-semibold text-stone-900">Create a practice quiz</Dialog.Title>
+            <Dialog.Close
+              aria-label="Close"
+              className="rounded-xm p-1 text-stone-500 transition hover:bg-amber-50 hover:text-amber-800 disabled:opacity-60"
+              disabled={busy}
+            >
+              <X className="h-5 w-5" />
+            </Dialog.Close>
+          </div>
+          <input
+            ref={input}
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            onChange={(event) => void upload(event)}
+            tabIndex={-1}
+            type="file"
+          />
+          <button
+            className="mt-5 flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xm border-2 border-dashed border-amber-400 bg-amber-50 px-5 py-6 text-center font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+            type="button"
+          >
+            <FileUp className="h-7 w-7" />
+            {busy ? "Reading PDF..." : "Upload PDF with questions"}
+            <span className="text-xs font-normal text-stone-600">Text-based PDF, up to 10 MB and 200 questions</span>
+          </button>
+          <Dialog.Description className="mt-3 text-xs text-stone-500">
+            Scanned PDFs are not supported. Review imported questions and answers before saving.
           </Dialog.Description>
-          <div className="mt-5 flex flex-wrap items-center gap-2">
+          {error && (
+            <p className="mt-3 text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          )}
+          <p aria-live="polite" className="text-xs text-emerald-700" role="status">
+            {copied ? "Requirements copied. Paste them into your AI chat with your PDF." : ""}
+          </p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button className="secondary-button" disabled={busy} onClick={() => onStart([])} type="button">
+              Start without PDF
+            </button>
             <button
               className="secondary-button"
               disabled={busy}
@@ -113,40 +150,6 @@ export default function McqPdfImportDialog({
             </button>
             <button className="secondary-button" disabled={busy} onClick={() => void copyRequirements()} type="button">
               <Copy className="h-4 w-4" /> Copy Requirements
-            </button>
-          </div>
-          <p aria-live="polite" className="mt-2 text-xs text-emerald-700" role="status">
-            {copied ? "Requirements copied. Paste them into your AI chat with your PDF." : ""}
-          </p>
-          <input
-            ref={input}
-            accept="application/pdf,.pdf"
-            className="sr-only"
-            onChange={(event) => void upload(event)}
-            tabIndex={-1}
-            type="file"
-          />
-          <button
-            className="mt-4 flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xm border-2 border-dashed border-amber-400 bg-amber-50 px-5 py-6 text-center font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
-            disabled={busy}
-            onClick={() => input.current?.click()}
-            type="button"
-          >
-            <FileUp className="h-7 w-7" />
-            {busy ? "Reading PDF..." : "Upload PDF with questions"}
-            <span className="text-xs font-normal text-stone-600">Text-based PDF, up to 10 MB and 200 questions</span>
-          </button>
-          <p className="mt-3 text-xs text-stone-500">
-            Scanned PDFs are not supported. Review imported questions and answers before saving.
-          </p>
-          {error && (
-            <p className="mt-3 text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="mt-5 flex flex-wrap gap-2">
-            <button className="secondary-button" disabled={busy} onClick={() => onStart([])} type="button">
-              Start without PDF
             </button>
             <button className="secondary-button" disabled={busy} onClick={onClose} type="button">
               Cancel
