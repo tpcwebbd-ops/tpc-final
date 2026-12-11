@@ -45,12 +45,60 @@ import {
   mcqBatchesCollection,
   mcqCodeCountersCollection,
   mcqExamsCollection,
+  mcqShareAliasesCollection,
   type McqAttemptDocument,
   type McqExamDocument,
   type McqBatchDocument,
 } from "@/lib/models/mcq-exams";
 
-const accountId = (examId: string, mobile: string) => JSON.stringify([examId, mobile]);
+const accountId = (examId: string, mobile: string, batchId: string | null = null) =>
+  JSON.stringify(batchId ? [examId, mobile, batchId] : [examId, mobile]);
+
+function shareAliasBase(exam: McqExamDocument): string {
+  const monthly = exam.kind === "monthly";
+  const numbers: Record<string, string> = {
+    zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7",
+    eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12", thirteen: "13", fourteen: "14",
+    fifteen: "15", sixteen: "16", seventeen: "17", eighteen: "18", nineteen: "19", twenty: "20",
+  };
+  const words = exam.title.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (monthly && words[0] === "monthly" && words[1] === "test") words.splice(0, 2);
+  else if (!monthly && words[0] === "practice" && words[1] === "quiz") words.splice(0, 2);
+  else if (words[0] === (monthly ? "mt" : "pq")) words.shift();
+  const suffix = words.map((word) => numbers[word] ?? (word === "class" ? "c" : word)).join("-")
+    .slice(0, 60).replace(/-+$/, "") || (monthly ? "test" : "quiz");
+  return `${monthly ? "mt" : "pq"}-${suffix}`;
+}
+
+// Reservations survive deletion so an old shared URL never opens a different exam.
+async function ensureShareAlias(exam: McqExamDocument): Promise<McqExamDocument> {
+  const aliases = mcqShareAliasesCollection();
+  const existing = await aliases.findOne({ examId: exam.id });
+  if (existing) return { ...exam, shareAlias: existing._id };
+  const base = shareAliasBase(exam);
+  for (let suffix = 1; ; suffix++) {
+    const alias = suffix === 1 ? base : `${base}-${suffix}`;
+    try {
+      await aliases.insertOne({ _id: alias, examId: exam.id });
+      return { ...exam, shareAlias: alias };
+    } catch (error) {
+      if (!error || typeof error !== "object" || !("code" in error) || error.code !== 11000) throw error;
+      // A concurrent request may have reserved this exam's alias first.
+      const reserved = await aliases.findOne({ examId: exam.id });
+      if (reserved) return { ...exam, shareAlias: reserved._id };
+    }
+  }
+}
+
+export async function mcqSlugFromShareAlias(alias: string): Promise<string | null> {
+  if (!/^(?:pq|mt)-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(alias) || alias.length > 100) return null;
+  const reserved = await mcqShareAliasesCollection().findOne({ _id: alias });
+  if (!reserved) return null;
+  const exam = await mcqExamsCollection().findOne({ _id: reserved.examId, deleting: { $ne: true } });
+  return exam?.slug ?? null;
+}
+
 async function ensureShortCode<T extends McqExamDocument | McqBatchDocument>(
   document: T,
   kind: "batch" | "exam",
@@ -126,6 +174,8 @@ function attemptSummary(attempt: McqAttemptDocument): McqAttemptSummary {
     id: attempt._id,
     examId: attempt.examId,
     examTitle: attempt.examTitle,
+    batchId: attempt.batchId ?? null,
+    batchTitle: attempt.batchId === undefined ? "Batch not recorded" : (attempt.batchTitle ?? "No batch"),
     studentName: attempt.studentName,
     mobile: attempt.mobile,
     attemptNumber: attempt.attemptNumber,
@@ -267,11 +317,11 @@ export async function listMcqExams(page: number, batchId?: string, kind?: McqExa
       .toArray(),
     mcqExamsCollection().countDocuments(filter),
   ]);
-  const exams = await Promise.all(foundExams.map((exam) => ensureShortCode(exam, "exam")));
+  const exams = await Promise.all(foundExams.map(async (exam) => ensureShareAlias(await ensureShortCode(exam, "exam"))));
   const ids = exams.map((exam) => exam.id);
   const counts = await mcqAttemptsCollection()
     .aggregate<{ _id: string; participants: number; completedAttempts: number }>([
-      { $match: { examId: { $in: ids }, status: "submitted" } },
+      { $match: { examId: { $in: ids }, status: "submitted", ...(batchId ? { batchId: batchId === UNASSIGNED_MCQ_BATCH ? null : batchId } : {}) } },
       { $group: { _id: { examId: "$examId", mobile: "$mobile" }, count: { $sum: 1 } } },
       { $group: { _id: "$_id.examId", participants: { $sum: 1 }, completedAttempts: { $sum: "$count" } } },
     ])
@@ -311,12 +361,13 @@ export async function mcqQuizOptions(): Promise<McqQuizOption[]> {
     )
     .sort({ createdAt: -1 })
     .toArray();
-  const exams = await Promise.all(foundExams.map((exam) => ensureShortCode(exam, "exam")));
+  const exams = await Promise.all(foundExams.map(async (exam) => ensureShareAlias(await ensureShortCode(exam, "exam"))));
   return exams.map((exam) => ({
     id: exam.id,
     title: exam.title,
     slug: exam.slug,
     shortCode: exam.shortCode,
+    shareAlias: exam.shareAlias,
     status: mcqExamStatus(exam.status),
     batchId: exam.batchId ?? null,
     batchIds: exam.batchIds ?? (exam.batchId ? [exam.batchId] : []),
@@ -381,8 +432,10 @@ export async function assignMcqExam(id: string, batchId: string | null, action?:
 }
 
 export async function mcqBatchOptions(): Promise<McqBatchOption[]> {
+  await ensureMcqIndexes();
   const batches = await mcqBatchesCollection().find({}).sort({ createdAt: -1, _id: -1 }).toArray();
-  return batches.map(({ id, title }) => ({ id, title }));
+  const coded = await Promise.all(batches.map((batch) => ensureShortCode(batch, "batch")));
+  return coded.map(({ id, title, shortCode }) => ({ id, title, shortCode }));
 }
 
 export async function listMcqBatches(page: number, sort?: McqNameSort): Promise<McqBatchesPage> {
@@ -425,23 +478,8 @@ export async function listMcqBatches(page: number, sort?: McqNameSort): Promise<
           .toArray(),
         mcqAttemptsCollection()
           .aggregate<{ _id: string; students: number; completedAttempts: number }>([
-            { $match: { status: "submitted" } },
-            { $lookup: { from: "mcq_exams", localField: "examId", foreignField: "_id", as: "exam" } },
-            { $unwind: "$exam" },
-            { $match: { "exam.deleting": { $ne: true } } },
-            {
-              $addFields: {
-                effectiveBatchIds: {
-                  $ifNull: [
-                    "$exam.batchIds",
-                    { $cond: [{ $ifNull: ["$exam.batchId", false] }, ["$exam.batchId"], []] },
-                  ],
-                },
-              },
-            },
-            { $unwind: "$effectiveBatchIds" },
-            { $match: { effectiveBatchIds: { $in: ids } } },
-            { $group: { _id: { batchId: "$effectiveBatchIds", mobile: "$mobile" }, attempts: { $sum: 1 } } },
+            { $match: { status: "submitted", batchId: { $in: ids } } },
+            { $group: { _id: { batchId: "$batchId", mobile: "$mobile" }, attempts: { $sum: 1 } } },
             { $group: { _id: "$_id.batchId", students: { $sum: 1 }, completedAttempts: { $sum: "$attempts" } } },
           ])
           .toArray(),
@@ -450,24 +488,13 @@ export async function listMcqBatches(page: number, sort?: McqNameSort): Promise<
   const leaders = ids.length
     ? await mcqAttemptsCollection()
         .aggregate<{ _id: string; name: string; average: number }>([
-          { $match: { status: "submitted" } },
-          { $lookup: { from: "mcq_exams", localField: "examId", foreignField: "_id", as: "exam" } },
-          { $unwind: "$exam" },
-          { $match: { "exam.deleting": { $ne: true } } },
-          {
-            $addFields: {
-              effectiveBatchIds: {
-                $ifNull: ["$exam.batchIds", { $cond: [{ $ifNull: ["$exam.batchId", false] }, ["$exam.batchId"], []] }],
-              },
-              total: { $sum: { $map: { input: "$questions", as: "q", in: { $ifNull: ["$$q.marks", 1] } } } },
-            },
-          },
-          { $unwind: "$effectiveBatchIds" },
-          { $match: { effectiveBatchIds: { $in: ids }, total: { $gt: 0 } } },
+          { $match: { status: "submitted", batchId: { $in: ids } } },
+          { $addFields: { total: { $sum: { $map: { input: "$questions", as: "q", in: { $ifNull: ["$$q.marks", 1] } } } } } },
+          { $match: { total: { $gt: 0 } } },
           { $sort: { submittedAt: -1, _id: -1 } },
           {
             $group: {
-              _id: { batch: "$effectiveBatchIds", mobile: "$mobile", exam: "$examId" },
+              _id: { batch: "$batchId", mobile: "$mobile", exam: "$examId" },
               name: { $first: "$studentName" },
               percentage: { $first: { $multiply: [{ $divide: ["$score", "$total"] }, 100] } },
             },
@@ -581,11 +608,11 @@ export async function mcqDashboardSummary(): Promise<McqDashboardSummary> {
         { $match: submitted },
         { $lookup: { from: "mcq_exams", localField: "examId", foreignField: "_id", as: "exam" } },
         { $unwind: "$exam" },
-        { $match: { "exam.batchId": { $ne: null }, "exam.deleting": { $ne: true } } },
+        { $match: { batchId: { $ne: null }, "exam.deleting": { $ne: true } } },
         { $sort: { submittedAt: -1, _id: -1 } },
         {
           $group: {
-            _id: { batchId: "$exam.batchId", mobile: "$mobile" },
+            _id: { batchId: "$batchId", mobile: "$mobile", exam: "$examId" },
             score: { $first: "$score" },
             questions: { $first: "$questions" },
           },
@@ -593,18 +620,14 @@ export async function mcqDashboardSummary(): Promise<McqDashboardSummary> {
         {
           $project: {
             batchId: "$_id.batchId",
+            mobile: "$_id.mobile",
             score: 1,
             totalMarks: { $sum: { $map: { input: "$questions", as: "q", in: { $ifNull: ["$$q.marks", 1] } } } },
           },
         },
         { $match: { totalMarks: { $gt: 0 } } },
-        {
-          $group: {
-            _id: "$batchId",
-            average: { $avg: { $multiply: [{ $divide: ["$score", "$totalMarks"] }, 100] } },
-            students: { $sum: 1 },
-          },
-        },
+        { $group: { _id: { batchId: "$batchId", mobile: "$mobile" }, average: { $avg: { $multiply: [{ $divide: ["$score", "$totalMarks"] }, 100] } } } },
+        { $group: { _id: "$_id.batchId", average: { $avg: "$average" }, students: { $sum: 1 } } },
         { $sort: { average: -1, students: -1, _id: 1 } },
         { $limit: 5 },
       ])
@@ -674,14 +697,27 @@ export async function mcqDashboardSummary(): Promise<McqDashboardSummary> {
   };
 }
 
-export async function publicMcqExam(slug: string, tokenHash: string): Promise<McqPublicExam> {
+async function batchForExam(exam: McqExamDocument, batchCode?: string | null) {
+  if (!batchCode) return null;
+  if (!/^[0-9A-Z]{3}$/.test(batchCode) || batchCode === "000")
+    throw new McqExamError(404, "This batch link was not found.");
+  const batch = await mcqBatchesCollection().findOne({ shortCode: batchCode });
+  if (!batch || !(exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id))
+    throw new McqExamError(404, "This quiz is not assigned to this batch.");
+  return batch;
+}
+
+export async function publicMcqExam(slug: string, tokenHash: string, batchCode?: string | null): Promise<McqPublicExam> {
   const exam = await examBySlug(slug);
+  const batch = await batchForExam(exam, batchCode);
   const latest = await mcqAttemptsCollection()
-    .find({ examId: exam.id, tokenHash })
+    .find({ examId: exam.id, tokenHash, batchId: batch?.id ?? null })
     .sort({ startedAt: -1 })
     .limit(1)
     .toArray();
   return {
+    batchId: batch?.id ?? null,
+    batchTitle: batch?.title ?? null,
     title: exam.title,
     questionCount: exam.questions.length,
     totalMarks: mcqTotalMarks(exam.questions),
@@ -691,7 +727,7 @@ export async function publicMcqExam(slug: string, tokenHash: string): Promise<Mc
   };
 }
 
-export async function startMcqExam(slug: string, tokenHash: string, value: unknown): Promise<McqStudentState> {
+export async function startMcqExam(slug: string, tokenHash: string, value: unknown, batchCode?: string | null): Promise<McqStudentState> {
   const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const studentName = typeof body.name === "string" ? body.name.trim() : "";
   const mobile = normalizeMcqMobile(body.mobile);
@@ -699,29 +735,31 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
   if (!studentName || studentName.length > 120 || !mobile || !/^[a-f0-9-]{36}$/i.test(id))
     throw new McqExamError(400, "Enter your name (up to 120 characters) and a valid mobile number.");
   const exam = await examBySlug(slug);
+  const batch = await batchForExam(exam, batchCode);
+  const batchId = batch?.id ?? null;
   await ensureMcqIndexes();
   // A repeated registration request returns the same attempt without consuming another slot.
   const previous = await mcqAttemptsCollection().findOne({ _id: id });
   if (previous) {
-    if (previous.examId !== exam.id || previous.tokenHash !== tokenHash || previous.mobile !== mobile)
+    if (previous.examId !== exam.id || previous.tokenHash !== tokenHash || previous.mobile !== mobile || (previous.batchId ?? null) !== batchId)
       throw new McqExamError(409, "Please reload the examination and try again.");
     return studentState(previous);
   }
   // Existing attempts can still be resumed, but a closed or draft batch cannot
   // reserve a new attempt. Check before creating a student account.
   if (exam.status !== "running") {
-    const account = await mcqAccountsCollection().findOne({ _id: accountId(exam.id, mobile) });
+    const account = await mcqAccountsCollection().findOne({ _id: accountId(exam.id, mobile, batchId) });
     if (account?.activeAttemptId) {
       const active = await mcqAttemptsCollection().findOne({ _id: account.activeAttemptId });
       if (active?.status === "in-progress" && active.tokenHash === tokenHash) return studentState(active);
     }
     throw new McqExamError(403, "This examination is not currently open for new attempts.");
   }
-  const _id = accountId(exam.id, mobile);
+  const _id = accountId(exam.id, mobile, batchId);
   try {
     await mcqAccountsCollection().updateOne(
       { _id },
-      { $setOnInsert: { examId: exam.id, mobile, used: 0, activeAttemptId: null, reservationAt: null } },
+      { $setOnInsert: { examId: exam.id, mobile, batchId, used: 0, activeAttemptId: null, reservationAt: null } },
       { upsert: true },
     );
   } catch (error) {
@@ -767,7 +805,7 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
   // The batch may have been closed while this student was reserving a slot.
   const currentExam = await mcqExamsCollection().findOne({ _id: exam.id, deleting: { $ne: true } });
   if (!currentExam) await ensureRegistrationExamExists(exam.id);
-  if (currentExam && mcqExamStatus(currentExam.status) !== "running") {
+  if (currentExam && (mcqExamStatus(currentExam.status) !== "running" || (batchId && !(currentExam.batchIds ?? (currentExam.batchId ? [currentExam.batchId] : [])).includes(batchId)))) {
     await mcqAccountsCollection().updateOne(
       { _id, activeAttemptId: id },
       { $inc: { used: -1 }, $set: { activeAttemptId: null, reservationAt: null } },
@@ -779,6 +817,8 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
     _id: id,
     examId: exam.id,
     examTitle: exam.title,
+    batchId,
+    batchTitle: batch?.title ?? null,
     studentName,
     mobile,
     tokenHash,
@@ -813,13 +853,15 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
   return studentState(attempt);
 }
 
-export async function answerMcqQuestion(slug: string, tokenHash: string, value: unknown): Promise<McqStudentState> {
+export async function answerMcqQuestion(slug: string, tokenHash: string, value: unknown, batchCode?: string | null): Promise<McqStudentState> {
   const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const exam = await examBySlug(slug);
+  const batch = await batchForExam(exam, batchCode);
   const attempt = await mcqAttemptsCollection().findOne({
     _id: typeof body.attemptId === "string" ? body.attemptId : "",
     examId: exam.id,
     tokenHash,
+    batchId: batch?.id ?? null,
   });
   if (!attempt) throw new McqExamError(404, "Your examination session was not found. Reload the page.");
   const index = body.questionIndex;
@@ -954,28 +996,15 @@ export async function mcqExamResults(
     if (examId.length > 128) throw new McqExamError(400, "Provide a valid practice quiz.");
     await getMcqExam(examId);
   }
-  let batchExamIds: string[] | undefined;
-  if (filters.batchId) {
-    if (filters.batchId !== UNASSIGNED_MCQ_BATCH) await requireMcqBatch(filters.batchId);
-    const batchExams = await mcqExamsCollection()
-      .find(
-        {
-          ...batchFilter(filters.batchId),
-          deleting: { $ne: true },
-        },
-        { projection: { id: 1 } },
-      )
-      .toArray();
-    batchExamIds = batchExams.map((exam) => exam.id);
-    if (examId && !batchExamIds.includes(examId)) return { items: [], total: 0, participants: 0, page };
-  }
+  if (filters.batchId && filters.batchId !== UNASSIGNED_MCQ_BATCH) await requireMcqBatch(filters.batchId);
   const q = searchPattern(filters.q);
   const from = resultDate(filters.from, false);
   const to = resultDate(filters.to, true);
   if (from && to && from >= to) throw new McqExamError(400, "The start date must be before the end date.");
   const filter: Filter<McqAttemptDocument> = {
     status: "submitted",
-    ...(examId ? { examId } : batchExamIds ? { examId: { $in: batchExamIds } } : {}),
+    ...(examId ? { examId } : {}),
+    ...(filters.batchId ? { batchId: filters.batchId === UNASSIGNED_MCQ_BATCH ? null : filters.batchId } : {}),
     ...(q ? { $or: [{ studentName: new RegExp(q, "i") }, { mobile: new RegExp(q, "i") }] } : {}),
     ...(from || to ? { submittedAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}),
   };
@@ -996,29 +1025,10 @@ export async function mcqExamResults(
       .aggregate<{ count: number }>([{ $match: filter }, { $group: { _id: "$mobile" } }, { $count: "count" }])
       .toArray(),
   ]);
-  const examIds = [...new Set(attempts.map((attempt) => attempt.examId))];
-  const quizzes = examIds.length
-    ? await mcqExamsCollection()
-        .find({ _id: { $in: examIds } }, { projection: { id: 1, batchId: 1 } })
-        .toArray()
-    : [];
-  const batchIds = [...new Set(quizzes.flatMap((quiz) => (quiz.batchId ? [quiz.batchId] : [])))];
-  const batches = batchIds.length
-    ? await mcqBatchesCollection()
-        .find({ _id: { $in: batchIds } }, { projection: { id: 1, title: 1 } })
-        .toArray()
-    : [];
-  const items = attempts.map((attempt) => {
-    const batchId =
-      filters.batchId && filters.batchId !== UNASSIGNED_MCQ_BATCH
-        ? filters.batchId
-        : (quizzes.find((quiz) => quiz.id === attempt.examId)?.batchId ?? null);
-    return {
-      ...attemptSummary(attempt),
-      batchId,
-      batchTitle: batches.find((batch) => batch.id === batchId)?.title ?? null,
-    };
-  });
+  const items = attempts.map((attempt) => ({
+    ...attemptSummary(attempt),
+    batchTitle: attempt.batchId === undefined ? "Batch not recorded" : (attempt.batchTitle ?? "No batch"),
+  }));
   return { items, total, participants: counts[0]?.count ?? 0, page };
 }
 
@@ -1038,7 +1048,7 @@ export async function deleteMcqExamResult(examId: string, attemptId: string) {
   // interrupted-start recovery cannot mistake it for a failed registration.
   // The student's used allowance stays unchanged when a result is deleted.
   await mcqAccountsCollection().updateOne(
-    { _id: accountId(examId, attempt.mobile), activeAttemptId: attemptId },
+    { _id: accountId(examId, attempt.mobile, attempt.batchId ?? null), activeAttemptId: attemptId },
     { $set: { activeAttemptId: null, reservationAt: null } },
   );
   const deleted = await mcqAttemptsCollection().deleteOne(filter);

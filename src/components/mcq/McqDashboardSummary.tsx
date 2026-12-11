@@ -150,6 +150,41 @@ export default function McqDashboardSummary({
           </p>
         </section>
       )}
+      {!manage && (
+        <section className="space-y-3 rounded-xm border border-[#eadfca] bg-[#fffdfa] p-5 sm:p-6">
+          <div>
+            <h2 className="text-xl font-semibold text-stone-900">Assessment links</h2>
+            <p className="mt-1 text-sm text-stone-500">
+              These standalone links do not assign submissions to a batch. For batch-specific links, use the Batch Summary below.
+            </p>
+          </div>
+          {options.isFetching && !options.currentData && <p className="text-sm text-stone-500">Loading links...</p>}
+          {options.error && <McqError error={options.error} retry={() => void options.refetch()} />}
+          <div className="grid gap-3 md:grid-cols-2">
+            {(["practice", "monthly"] as const).map((kind) => {
+              const assessments = (options.currentData ?? []).filter((quiz) => (quiz.kind ?? "practice") === kind);
+              return (
+                <details key={kind} className="rounded-xm border border-[#eee2d1] bg-white p-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-stone-800">
+                    {kind === "practice" ? "Practice quiz links" : "Monthly test links"} ({assessments.length})
+                  </summary>
+                  <div className="space-y-3 pt-3">
+                    {assessments.map((quiz) => (
+                      <div key={quiz.id} className="rounded-xm border border-[#f0e8db] bg-[#faf7f1] p-3 text-xs">
+                        <p className="break-words font-medium text-stone-800">{quiz.title}</p>
+                        <AssessmentShareLink title={quiz.title} slug={quiz.slug} quizCode={quiz.shortCode} shareAlias={quiz.shareAlias} />
+                      </div>
+                    ))}
+                    {!assessments.length && options.currentData && (
+                      <p className="text-xs text-stone-500">No assessments available.</p>
+                    )}
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -258,7 +293,7 @@ export default function McqDashboardSummary({
                       batchCode={batch.shortCode}
                       quizzes={options.currentData ?? []}
                       manage={manage && canUpdate}
-                      showLinks={manage}
+                      showLinks
                       sort={sort}
                       busy={assigning.isLoading}
                       onChange={change}
@@ -286,8 +321,8 @@ export default function McqDashboardSummary({
         </div>
         <McqPagination page={page} pageSize={25} total={batches.currentData?.total ?? 0} onChange={setPage} />
         <p className="text-xs text-stone-500">
-          Shared assessments appear in every assigned batch. Participation and performance reflect the assessment’s
-          results, which are shared across those batches.
+          Shared assessments appear in every assigned batch. Participation and performance reflect submissions made
+          through each batch’s links.
         </p>
         {manage && canCreate && (
           <div className="flex flex-wrap gap-2">
@@ -376,8 +411,8 @@ function AssessmentSection({
                   </button>
                 )}
               </div>
-              {showLinks && q.slug && (
-                <AssessmentShareLink title={q.title} slug={q.slug} quizCode={q.shortCode} batchCode={batchCode} />
+              {showLinks && q.slug && batchCode && (
+                <AssessmentShareLink title={q.title} slug={q.slug} quizCode={q.shortCode} batchCode={batchCode} shareAlias={q.shareAlias} />
               )}
             </div>
           ))
@@ -422,13 +457,15 @@ function AssessmentShareLink({
   slug,
   quizCode,
   batchCode,
+  shareAlias,
 }: {
   title: string;
   slug: string;
   quizCode?: string;
   batchCode?: string;
+  shareAlias?: string;
 }) {
-  const path = mcqSharePath(slug, quizCode, batchCode);
+  const path = mcqSharePath(slug, quizCode, batchCode, shareAlias);
   async function copy() {
     try {
       await navigator.clipboard.writeText(new URL(path, window.location.origin).href);

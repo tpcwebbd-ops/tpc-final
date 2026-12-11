@@ -31,6 +31,7 @@ export default function McqResultView({ result, detail }: { result: McqResult; d
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">Examination result</p>
           <h2 className="mt-1 break-words text-xl font-semibold text-stone-900">{result.examTitle}</h2>
+          <p className="mt-1 text-sm text-stone-600">{result.batchTitle ?? "Batch not recorded"}</p>
           <p className="mt-1 text-sm text-stone-600">{mcqDate(result.submittedAt)} (Bangladesh time)</p>
         </div>
         <button className="primary-button" disabled={downloading} onClick={() => void download()} type="button">

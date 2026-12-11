@@ -60,11 +60,12 @@ export default function McqQuizList({
     { refetchOnFocus: true, pollingInterval: 30_000, skipPollingIfUnfocused: true },
   );
   const items = list.currentData?.items ?? [];
+  const batchCode = batches.find((batch) => batch.id === batchId)?.shortCode;
 
   async function copyLink(item: McqExamSummary) {
     try {
       await navigator.clipboard.writeText(
-        new URL(mcqSharePath(item.slug, item.shortCode), window.location.origin).href,
+        new URL(mcqSharePath(item.slug, item.shortCode, batchCode, item.shareAlias), window.location.origin).href,
       );
       toast.success("Public examination link copied.");
     } catch {
@@ -143,7 +144,7 @@ export default function McqQuizList({
                 <Link
                   aria-label={`Open public examination: ${item.title}`}
                   className="secondary-button"
-                  href={mcqSharePath(item.slug, item.shortCode)}
+                  href={mcqSharePath(item.slug, item.shortCode, batchCode, item.shareAlias)}
                   rel="noopener noreferrer"
                   target="_blank"
                 >
@@ -193,7 +194,7 @@ export default function McqQuizList({
               <button
                 aria-label={`Results for ${item.title}`}
                 className="secondary-button ml-auto"
-                onClick={() => onResults(item.batchId ?? UNASSIGNED_MCQ_BATCH, item.id)}
+                onClick={() => onResults(batchId || UNASSIGNED_MCQ_BATCH, item.id)}
                 type="button"
               >
                 <UsersRound className="h-4 w-4" /> Results

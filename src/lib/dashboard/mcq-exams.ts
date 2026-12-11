@@ -31,6 +31,7 @@ export type McqExam = McqExamInput & {
   id: string;
   slug: string;
   shortCode?: string;
+  shareAlias?: string;
   createdAt: string;
   updatedAt: string;
   batchId: string | null;
@@ -78,6 +79,8 @@ export type McqActiveAttempt = {
 export type McqStudentState =
   { status: "in-progress"; attempt: McqActiveAttempt } | { status: "submitted"; result: McqResult };
 export type McqPublicExam = {
+  batchId: string | null;
+  batchTitle: string | null;
   title: string;
   questionCount: number;
   totalMarks: number;
@@ -105,6 +108,7 @@ export type McqQuizOption = {
   title: string;
   slug: string;
   shortCode?: string;
+  shareAlias?: string;
   status: McqExamStatus;
   batchId: string | null;
   batchIds?: string[];

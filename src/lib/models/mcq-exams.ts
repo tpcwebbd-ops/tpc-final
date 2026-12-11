@@ -21,6 +21,7 @@ export type McqAccountDocument = {
   _id: string;
   examId: string;
   mobile: string;
+  batchId?: string | null;
   used: number;
   activeAttemptId: string | null;
   reservationAt: string | null;
@@ -29,6 +30,8 @@ export type McqAttemptDocument = {
   _id: string;
   examId: string;
   examTitle: string;
+  batchId?: string | null;
+  batchTitle?: string | null;
   studentName: string;
   mobile: string;
   tokenHash: string;
@@ -50,19 +53,30 @@ export const mcqAccountsCollection = () => database().collection<McqAccountDocum
 export const mcqAttemptsCollection = () => database().collection<McqAttemptDocument>("mcq_attempts");
 export const mcqCodeCountersCollection = () =>
   database().collection<{ _id: string; value: number }>("mcq_short_code_counters");
+export const mcqShareAliasesCollection = () =>
+  database().collection<{ _id: string; examId: string }>("mcq_share_aliases");
 
 let indexes: Promise<unknown> | undefined;
 export function ensureMcqIndexes() {
-  indexes ??= Promise.all([
-    mcqExamsCollection().createIndex({ slug: 1 }, { unique: true }),
-    mcqExamsCollection().createIndex({ shortCode: 1 }, { unique: true, sparse: true }),
-    mcqBatchesCollection().createIndex({ shortCode: 1 }, { unique: true, sparse: true }),
-    mcqExamsCollection().createIndex({ batchId: 1, createdAt: -1 }),
-    mcqAccountsCollection().createIndex({ examId: 1, mobile: 1 }, { unique: true }),
-    mcqAttemptsCollection().createIndex({ examId: 1, status: 1, submittedAt: -1 }),
-    mcqAttemptsCollection().createIndex({ status: 1, submittedAt: -1 }),
-    mcqAttemptsCollection().createIndex({ examId: 1, tokenHash: 1, startedAt: -1 }),
-  ]).catch((error) => {
+  indexes ??= (async () => {
+    try {
+      await mcqAccountsCollection().dropIndex("examId_1_mobile_1");
+    } catch (error) {
+      if (!error || typeof error !== "object" || !("code" in error) || ![26, 27].includes(Number(error.code))) throw error;
+    }
+    return Promise.all([
+      mcqExamsCollection().createIndex({ slug: 1 }, { unique: true }),
+      mcqExamsCollection().createIndex({ shortCode: 1 }, { unique: true, sparse: true }),
+      mcqBatchesCollection().createIndex({ shortCode: 1 }, { unique: true, sparse: true }),
+      mcqShareAliasesCollection().createIndex({ examId: 1 }, { unique: true }),
+      mcqExamsCollection().createIndex({ batchId: 1, createdAt: -1 }),
+      mcqAccountsCollection().createIndex({ examId: 1, mobile: 1, batchId: 1 }, { unique: true }),
+      mcqAttemptsCollection().createIndex({ examId: 1, status: 1, submittedAt: -1 }),
+      mcqAttemptsCollection().createIndex({ status: 1, submittedAt: -1 }),
+      mcqAttemptsCollection().createIndex({ batchId: 1, status: 1, submittedAt: -1 }),
+      mcqAttemptsCollection().createIndex({ examId: 1, tokenHash: 1, startedAt: -1 }),
+    ]);
+  })().catch((error) => {
     indexes = undefined;
     throw error;
   });

@@ -131,7 +131,7 @@ export async function downloadMcqStudentReport(report: McqStudentReport) {
     }
     space(68);
     text(
-      `${result.kind === "monthly" ? "Monthly test" : "Practice quiz"}  ·  Attempt ${result.attemptNumber}  ·  ${mcqDate(result.submittedAt)} (BD)`,
+      `${result.kind === "monthly" ? "Monthly test" : "Practice quiz"}  ·  ${result.batchTitle ?? "Batch not recorded"} | Attempt ${result.attemptNumber}  ·  ${mcqDate(result.submittedAt)} (BD)`,
       margin + 16,
       y,
       16,

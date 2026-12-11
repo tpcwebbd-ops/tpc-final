@@ -147,7 +147,7 @@ export default function McqResults({
                 {batch.title}
               </option>
             ))}
-            <option value={UNASSIGNED_MCQ_BATCH}>Unassigned</option>
+            <option value={UNASSIGNED_MCQ_BATCH}>No batch / batch not recorded</option>
           </select>
         </label>
         <label className="text-sm text-stone-600">
@@ -164,14 +164,7 @@ export default function McqResults({
           >
             <option value="">All practice quizzes</option>
             {quizzes.currentData
-              ?.filter(
-                (quiz) =>
-                  !filters.batchId ||
-                  (filters.batchId === UNASSIGNED_MCQ_BATCH
-                    ? !(quiz.batchIds ?? (quiz.batchId ? [quiz.batchId] : [])).length
-                    : (quiz.batchIds ?? (quiz.batchId ? [quiz.batchId] : [])).includes(filters.batchId)),
-              )
-              .map((quiz) => (
+              ?.map((quiz) => (
                 <option key={quiz.id} value={quiz.id}>
                   {quiz.title}
                 </option>
@@ -261,7 +254,7 @@ export default function McqResults({
                 <tr className="border-t border-[#eadfca] hover:bg-amber-50/50" key={item.id}>
                   <td className="max-w-60 break-words px-3 py-3 font-medium">{item.studentName}</td>
                   <td className="px-3 py-3">{item.mobile}</td>
-                  <td className="max-w-60 break-words px-3 py-3">{item.batchTitle ?? "Unassigned"}</td>
+                  <td className="max-w-60 break-words px-3 py-3">{item.batchTitle ?? "Batch not recorded"}</td>
                   <td className="max-w-60 break-words px-3 py-3">{item.examTitle}</td>
                   <td className="px-3 py-3">{item.attemptNumber}</td>
                   <td className="whitespace-nowrap px-3 py-3">

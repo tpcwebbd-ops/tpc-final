@@ -214,7 +214,7 @@ function StudentReport({ report }: { report: McqStudentReport }) {
               </span>
             </div>
             <p className="mt-2 text-sm text-stone-500">
-              Attempt {result.attemptNumber} · {mcqDate(result.submittedAt)} · {mcqDuration(result.totalTimeMs)}
+              {result.batchTitle ?? "Batch not recorded"} | Attempt {result.attemptNumber} · {mcqDate(result.submittedAt)} · {mcqDuration(result.totalTimeMs)}
             </p>
           </div>
           <div className="text-right">

@@ -12,7 +12,8 @@ export const metadata: Metadata = {
   title: "Practice Quiz | TestPrep Center",
   robots: { index: false, follow: false },
 };
-export default async function PublicMcqPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function PublicMcqPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ batch?: string | string[] }> }) {
   const { slug } = await params;
-  return <McqStudentExam slug={slug} />;
+  const { batch } = await searchParams;
+  return <McqStudentExam slug={slug} batchCode={typeof batch === "string" ? batch : undefined} />;
 }

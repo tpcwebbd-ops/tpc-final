@@ -46,3 +46,4 @@ Update full page '/dashboard/practice-quiz' with those tabs.
 ------------------------------------------------------------------------------------------------------------
 Look at the page '/dashboard/practice-quiz' and inside the 
 ------------------------------------------------------------------------------------------------------------
+http://localhost:3000/q/B2/PQ3

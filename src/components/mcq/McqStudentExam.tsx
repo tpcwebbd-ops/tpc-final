@@ -33,13 +33,13 @@ async function examRequest<T>(url: string, body?: unknown, signal?: AbortSignal)
   return data;
 }
 
-export default function McqStudentExam({ slug }: { slug: string }) {
+export default function McqStudentExam({ slug, batchCode }: { slug: string; batchCode?: string }) {
   const [exam, setExam] = useState<McqPublicExam | null>(null);
   const [state, setState] = useState<McqStudentState | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [registerAgain, setRegisterAgain] = useState(false);
-  const endpoint = `/api/mcq/${encodeURIComponent(slug)}`;
+  const endpoint = `/api/mcq/${encodeURIComponent(slug)}${batchCode ? `?batch=${encodeURIComponent(batchCode)}` : ""}`;
   useEffect(() => {
     const controller = new AbortController();
     examRequest<McqPublicExam>(endpoint, undefined, controller.signal)
@@ -84,6 +84,7 @@ export default function McqStudentExam({ slug }: { slug: string }) {
                 <header>
                   <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">Practice Quiz</p>
                   <h1 className="mt-2 break-words text-2xl font-semibold">{exam.title}</h1>
+                  <p className="mt-1 text-sm font-semibold text-stone-700">{exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}</p>
                   <p className="mt-2 text-sm text-stone-600">
                     {exam.questionCount} questions · {exam.totalMarks} total marks · Up to {exam.maxAttempts} attempts
                     per student
@@ -113,6 +114,7 @@ export default function McqStudentExam({ slug }: { slug: string }) {
                 <header>
                   <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">Practice Quiz</p>
                   <h1 className="mt-1 break-words text-xl font-semibold">{exam.title}</h1>
+                  <p className="mt-1 text-sm font-semibold text-stone-700">{exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}</p>
                 </header>
                 <McqQuestionStep
                   attempt={state.attempt}
@@ -125,6 +127,7 @@ export default function McqStudentExam({ slug }: { slug: string }) {
             ) : (
               <>
                 <h1 className="text-lg font-semibold text-emerald-800">Examination completed</h1>
+                <p className="text-sm font-semibold text-stone-700">{exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}</p>
                 <McqResultView result={state.result} />
                 {exam.status === "running" && state.result.attemptNumber < exam.maxAttempts && (
                   <button className="secondary-button" onClick={() => setRegisterAgain(true)} type="button">

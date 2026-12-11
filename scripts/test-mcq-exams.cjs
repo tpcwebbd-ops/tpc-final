@@ -245,7 +245,14 @@ const exams = collection(),
   batches = collection(),
   accounts = collection(),
   attempts = collection(),
-  codeCounters = collection();
+  codeCounters = collection(),
+  shareAliases = collection();
+const insertShareAlias = shareAliases.insertOne;
+shareAliases.insertOne = async (row) => {
+  if (shareAliases.rows.some((item) => item.examId === row.examId))
+    throw Object.assign(new Error("Duplicate exam alias"), { code: 11000 });
+  return insertShareAlias(row);
+};
 const service = load("src/lib/services/mcq-exams.ts", {
   "server-only": {},
   "@/lib/dashboard/mcq-exams": rules,
@@ -256,6 +263,7 @@ const service = load("src/lib/services/mcq-exams.ts", {
     mcqAccountsCollection: () => accounts,
     mcqAttemptsCollection: () => attempts,
     mcqCodeCountersCollection: () => codeCounters,
+    mcqShareAliasesCollection: () => shareAliases,
   },
 });
 const input = (count = 2, maxAttempts) => ({
@@ -285,15 +293,15 @@ const check = async (title, run) => {
   console.log(`PASS ${title}`);
 };
 const register = (mobile = "01712345678", name = "Test Student") => ({ name, mobile, attemptId: randomUUID() });
-async function finish(exam, token, registration = register()) {
-  let state = await service.startMcqExam(exam.slug, token, registration);
+async function finish(exam, token, registration = register(), batchCode) {
+  let state = await service.startMcqExam(exam.slug, token, registration, batchCode);
   while (state.status === "in-progress") {
     now += 1500;
     state = await service.answerMcqQuestion(exam.slug, token, {
       attemptId: state.attempt.id,
       questionIndex: state.attempt.questionIndex,
       answer: state.attempt.questionIndex % 2,
-    });
+    }, batchCode);
   }
   return state.result;
 }
@@ -327,9 +335,11 @@ async function finish(exam, token, registration = register()) {
     const firstQuiz = await service.saveMcqExam(input(2));
     const secondQuiz = await service.saveMcqExam({ ...input(1), batchId: firstBatch.id });
     const original = await finish(firstQuiz, "batch-result-a", register("01711111111", "Same student"));
-    await finish(secondQuiz, "batch-result-b", register("01711111111", "Same student"));
-    await finish(secondQuiz, "batch-result-c", register("01811111111", "Another student"));
     const assigned = await service.assignMcqExam(firstQuiz.id, firstBatch.id);
+    const firstCode = (await service.mcqBatchOptions()).find((batch) => batch.id === firstBatch.id).shortCode;
+    await finish(firstQuiz, "batch-result-d", register("01711111111", "Same student"), firstCode);
+    await finish(secondQuiz, "batch-result-b", register("01711111111", "Same student"), firstCode);
+    await finish(secondQuiz, "batch-result-c", register("01811111111", "Another student"), firstCode);
     assert.equal(assigned.slug, firstQuiz.slug);
     assert.equal((await service.mcqExamResult(firstQuiz.id, original.id)).score, original.score);
     const overview = await service.listMcqBatches(1);
@@ -344,8 +354,8 @@ async function finish(exam, token, registration = register()) {
     assert.equal(results.participants, 2);
     assert.ok(results.items.every((item) => item.batchTitle === "Batch One"));
     await service.assignMcqExam(firstQuiz.id, secondBatch.id);
-    assert.equal((await service.mcqExamResults(undefined, 1, { batchId: firstBatch.id })).total, 2);
-    assert.equal((await service.mcqExamResults(undefined, 1, { batchId: secondBatch.id })).items[0].id, original.id);
+    assert.equal((await service.mcqExamResults(undefined, 1, { batchId: firstBatch.id })).total, 3);
+    assert.equal((await service.mcqExamResults(undefined, 1, { batchId: secondBatch.id })).total, 0);
     assert.equal((await service.getMcqExam(firstQuiz.id)).slug, firstQuiz.slug);
     await assert.rejects(() => service.assignMcqExam(firstQuiz.id, "missing-batch"), { status: 404 });
     assert.equal((await service.getMcqExam(firstQuiz.id)).batchId, secondBatch.id);
@@ -357,7 +367,9 @@ async function finish(exam, token, registration = register()) {
     assert.deepEqual(monthly.batchIds, []);
     await service.assignMcqExam(monthly.id, a.id, "add");
     await service.assignMcqExam(monthly.id, b.id, "add");
-    await finish(monthly, "shared-monthly", register("01611111111", "Shared Student"));
+    const sharedCodes = await service.mcqBatchOptions();
+    await finish(monthly, "shared-monthly", register("01611111111", "Shared Student"), sharedCodes.find((x) => x.id === a.id).shortCode);
+    await finish(monthly, "shared-monthly-b", register("01611111111", "Shared Student"), sharedCodes.find((x) => x.id === b.id).shortCode);
     const sharedCards = (await service.listMcqBatches(1)).items.filter((item) => [a.id, b.id].includes(item.id));
     assert.ok(
       sharedCards.every(
@@ -1255,6 +1267,7 @@ async function finish(exam, token, registration = register()) {
       title: "Practice one",
       slug: "00112233445566778899aabbccddeeff",
       shortCode: "00A",
+      shareAlias: "pq-c-10",
       batchIds: ["group"],
       kind: "practice",
     };
@@ -1263,6 +1276,7 @@ async function finish(exam, token, registration = register()) {
       title: "Monthly one",
       slug: "ffeeddccbbaa99887766554433221100",
       shortCode: "00B",
+      shareAlias: "mt-1",
       batchIds: ["group"],
       kind: "monthly",
     };
@@ -1308,10 +1322,29 @@ async function finish(exam, token, registration = register()) {
     assert.ok(html.includes("Participants"));
     assert.ok(html.includes("Practice quizzes"));
     assert.ok(html.includes("Monthly tests"));
-    assert.ok(html.includes('href="/q/00100A"'));
-    assert.ok(html.includes('href="/q/00100B"'));
+    assert.ok(html.includes('href="/q/B1/PQ10"'));
+    assert.ok(html.includes('href="/q/B1/MT11"'));
     assert.ok(html.includes("Copy share link for Practice one"));
     assert.ok(html.includes("Copy share link for Monthly one"));
+    const summary = renderToStaticMarkup(
+      React.createElement(Summary, {
+        manage: false,
+        canCreate: true,
+        canUpdate: true,
+        onEditBatch: () => {},
+        onNewQuiz: () => {},
+        onResults: () => {},
+      }),
+    );
+    assert.ok(summary.includes("Practice quiz links"));
+    assert.ok(summary.includes("Monthly test links"));
+    assert.ok(summary.includes('href="/p/PQ10"'));
+    assert.ok(summary.includes('href="/p/MT11"'));
+    assert.ok(summary.includes('href="/q/B1/PQ10"'));
+    assert.ok(summary.includes('href="/q/B1/MT11"'));
+    assert.equal((summary.match(/Copy share link for Practice one/g) ?? []).length, 2);
+    assert.equal((summary.match(/Copy share link for Monthly one/g) ?? []).length, 2);
+    assert.ok(!summary.includes("Choose an assessment"));
   });
   await check("compact assessment links redirect to the original public slug", async () => {
     const shortLinks = load("src/lib/dashboard/mcq-short-link.ts");
@@ -1343,17 +1376,49 @@ async function finish(exam, token, registration = register()) {
     );
     const batchWithCode = allPages.flatMap((page) => page.items).find((item) => item.id === batch.id);
     const shortPath = shortLinks.mcqSharePath(exam.slug, option.shortCode, batchWithCode.shortCode);
-    assert.match(shortPath, /^\/q\/[A-Z0-9]{6}$/);
-    assert.equal(shortPath, `/q/${batchWithCode.shortCode}${option.shortCode}`);
-    const shortResponse = await routes.GET(new Request(`https://example.com${shortPath}`), {
-      params: Promise.resolve({ code: shortPath.slice(3) }),
-    });
-    assert.equal(shortResponse.headers.get("location"), `https://example.com/mcq/${exam.slug}`);
+    assert.equal(shortPath, `/q/B${parseInt(batchWithCode.shortCode, 36)}/PQ${parseInt(option.shortCode, 36)}`);
     assert.equal(await service.mcqSlugFromSixCharacterCode(`000${option.shortCode}`), exam.slug);
     assert.equal(await service.mcqSlugFromSixCharacterCode(`ZZZ${option.shortCode}`), null);
     await service.assignMcqExam(exam.id, batch.id, "remove");
-    assert.equal(await service.mcqSlugFromSixCharacterCode(shortPath.slice(3)), null);
+    assert.equal(await service.mcqSlugFromSixCharacterCode(`${batchWithCode.shortCode}${option.shortCode}`), null);
     assert.equal(await service.mcqSlugFromSixCharacterCode(`000${option.shortCode}`), exam.slug);
+  });
+  await check("readable links resolve, stay stable, and never reuse a deleted exam's alias", async () => {
+    const links = load("src/lib/dashboard/mcq-short-link.ts");
+    const imports = {
+      "@/lib/dashboard/mcq-short-link": links,
+      "@/lib/services/mcq-exams": service,
+      "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async () => null },
+    };
+    const qRoute = load("src/app/q/[code]/route.ts", imports);
+    const mRoute = load("src/app/m/[code]/route.ts", imports);
+    const practice = await service.saveMcqExam({ ...input(), title: "Practice Quiz Class Ten" });
+    const monthly = await service.saveMcqExam({ ...input(), title: "Monthly Test One", kind: "monthly" });
+    const [first, second] = await Promise.all([service.mcqQuizOptions(), service.mcqQuizOptions()]);
+    const p = first.find((item) => item.id === practice.id);
+    const m = first.find((item) => item.id === monthly.id);
+    assert.equal(p.shareAlias, "pq-c-10");
+    assert.equal(m.shareAlias, "mt-1");
+    assert.equal(second.find((item) => item.id === practice.id).shareAlias, p.shareAlias);
+    assert.equal(links.mcqSharePath(p.slug, p.shortCode, undefined, p.shareAlias), `/p/PQ${parseInt(p.shortCode, 36)}`);
+    assert.equal(links.mcqSharePath(m.slug, m.shortCode, undefined, m.shareAlias), `/p/MT${parseInt(m.shortCode, 36)}`);
+    const practiceResponse = await qRoute.GET(new Request("https://example.com/q/pq-c-10"), {
+      params: Promise.resolve({ code: p.shareAlias }),
+    });
+    const monthlyResponse = await mRoute.GET(new Request("https://example.com/m/mt-1"), {
+      params: Promise.resolve({ code: m.shareAlias }),
+    });
+    assert.equal(practiceResponse.headers.get("location"), `https://example.com/mcq/${practice.slug}`);
+    assert.equal(monthlyResponse.headers.get("location"), `https://example.com/mcq/${monthly.slug}`);
+    await service.saveMcqExam({ ...input(), title: "Renamed quiz" }, practice.id);
+    const listed = await service.listMcqExams(1, undefined, "practice");
+    assert.equal(listed.items.find((item) => item.id === practice.id).shareAlias, "pq-c-10");
+    const duplicate = await service.saveMcqExam({ ...input(), title: "Practice Quiz Class 10" });
+    assert.equal((await service.mcqQuizOptions()).find((item) => item.id === duplicate.id).shareAlias, "pq-c-10-2");
+    await service.deleteMcqExam(practice.id);
+    assert.equal(await service.mcqSlugFromShareAlias("pq-c-10"), null);
+    const replacement = await service.saveMcqExam({ ...input(), title: "Practice Quiz Class 10" });
+    assert.equal((await service.mcqQuizOptions()).find((item) => item.id === replacement.id).shareAlias, "pq-c-10-3");
   });
   await check("short codes remain unique and stable across batches, concurrent reads, and deletion", async () => {
     const first = await service.saveMcqBatch({ title: "Code A" });
@@ -1623,6 +1688,78 @@ async function finish(exam, token, registration = register()) {
     assert.deepEqual(await response.json(), { ok: true });
     assert.deepEqual(deletedResults, [["exam", "attempt"]]);
     assert.equal(examDeleted, false);
+  });
+  await check("standalone and batch links isolate attempts, limits, results and historical attribution", async () => {
+    const one = await service.saveMcqBatch({ title: "Isolation Batch One" });
+    const two = await service.saveMcqBatch({ title: "Isolation Batch Two" });
+    const other = await service.saveMcqBatch({ title: "Not assigned" });
+    const exam = await service.saveMcqExam({ ...input(1, 1), title: "Isolation Quiz" });
+    await service.assignMcqExam(exam.id, one.id, "add");
+    await service.assignMcqExam(exam.id, two.id, "add");
+    const options = await service.mcqBatchOptions();
+    const code = (batch) => options.find((item) => item.id === batch.id).shortCode;
+    const quiz = (await service.mcqQuizOptions()).find((item) => item.id === exam.id);
+    const links = load("src/lib/dashboard/mcq-short-link.ts");
+    const paths = [links.mcqSharePath(exam.slug, quiz.shortCode, undefined, quiz.shareAlias),
+      links.mcqSharePath(exam.slug, quiz.shortCode, code(one), quiz.shareAlias),
+      links.mcqSharePath(exam.slug, quiz.shortCode, code(two), quiz.shareAlias)];
+    assert.equal(new Set(paths).size, 3);
+    assert.match(paths[0], /^\/p\/PQ[0-9]+$/);
+    assert.match(paths[1], /^\/q\/B[0-9]+\/PQ[0-9]+$/);
+    assert.equal((await service.publicMcqExam(exam.slug, "same-token", code(one))).batchTitle, one.title);
+    assert.equal((await service.publicMcqExam(exam.slug, "same-token")).batchTitle, null);
+    await assert.rejects(() => service.publicMcqExam(exam.slug, "same-token", code(other)), { status: 404 });
+    const mobile = "01999990001";
+    const standalone = await finish(exam, "same-token", register(mobile));
+    const inOne = await finish(exam, "same-token", register(mobile), code(one));
+    const inTwo = await finish(exam, "same-token", register(mobile), code(two));
+    assert.equal(inOne.attemptNumber, 1);
+    assert.equal(inTwo.attemptNumber, 1);
+    assert.equal((await service.publicMcqExam(exam.slug, "same-token")).state.result.id, standalone.id);
+    assert.equal((await service.publicMcqExam(exam.slug, "same-token", code(one))).state.result.id, inOne.id);
+    assert.equal((await service.publicMcqExam(exam.slug, "same-token", code(two))).state.result.id, inTwo.id);
+    await assert.rejects(() => service.startMcqExam(exam.slug, "same-token", register(mobile), code(one)), { status: 403 });
+    assert.deepEqual((await service.mcqExamResults(exam.id, 1, { batchId: one.id })).items.map((x) => x.id), [inOne.id]);
+    assert.deepEqual((await service.mcqExamResults(exam.id, 1, { batchId: two.id })).items.map((x) => x.id), [inTwo.id]);
+    assert.deepEqual((await service.mcqExamResults(exam.id, 1, { batchId: rules.UNASSIGNED_MCQ_BATCH })).items.map((x) => x.id), [standalone.id]);
+    delete attempts.rows.find((x) => x._id === standalone.id).batchId;
+    delete attempts.rows.find((x) => x._id === standalone.id).batchTitle;
+    assert.equal((await service.mcqExamResult(exam.id, standalone.id)).batchTitle, "Batch not recorded");
+    await service.assignMcqExam(exam.id, one.id, "remove");
+    assert.deepEqual((await service.mcqExamResults(exam.id, 1, { batchId: one.id })).items.map((x) => x.id), [inOne.id]);
+    assert.equal((await service.mcqExamResults(exam.id, 1, { batchId: two.id })).items[0].batchTitle, two.title);
+    await assert.rejects(() => service.startMcqExam(exam.slug, "another", register(), code(one)), { status: 404 });
+  });
+  await check("new B/PQ pages preserve the context and reject invalid or unassigned codes", async () => {
+    const batch = await service.saveMcqBatch({ title: "Route test" });
+    const exam = await service.saveMcqExam({ ...input(1), batchId: batch.id });
+    const batchCode = (await service.mcqBatchOptions()).find((item) => item.id === batch.id).shortCode;
+    const quizCode = (await service.mcqQuizOptions()).find((item) => item.id === exam.id).shortCode;
+    const component = () => null;
+    const imports = {
+      "next/navigation": { notFound: () => { throw new Error("not found"); } },
+      "@/components/mcq/McqStudentExam": { default: component },
+      "@/lib/services/mcq-exams": service,
+    };
+    const standalone = load("src/app/p/[code]/page.tsx", imports).default;
+    const batchPage = load("src/app/q/[code]/[quiz]/page.tsx", imports).default;
+    const b = `B${parseInt(batchCode, 36)}`;
+    const q = `PQ${parseInt(quizCode, 36)}`;
+    assert.equal((await standalone({ params: Promise.resolve({ code: q }) })).props.slug, exam.slug);
+    const page = await batchPage({ params: Promise.resolve({ code: b, quiz: q }) });
+    assert.equal(page.props.slug, exam.slug);
+    assert.equal(page.props.batchCode, batchCode);
+    await assert.rejects(() => batchPage({ params: Promise.resolve({ code: "B0", quiz: q }) }), /not found/);
+    await assert.rejects(() => batchPage({ params: Promise.resolve({ code: b, quiz: "PQ99999" }) }), /not found/);
+    const shortLinks = load("src/lib/dashboard/mcq-short-link.ts");
+    const route = load("src/app/q/[code]/route.ts", {
+      "@/lib/dashboard/mcq-short-link": shortLinks,
+      "@/lib/services/mcq-exams": service,
+      "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async () => null },
+    });
+    const oldCode = batchCode + quizCode;
+    const response = await route.GET(new Request(`https://example.com/q/${oldCode}`), { params: Promise.resolve({ code: oldCode }) });
+    assert.equal(response.headers.get("location"), `https://example.com/mcq/${exam.slug}?batch=${batchCode}`);
   });
   console.log(`Public MCQ exams: ${passed} scenarios passed, without live database writes.`);
 })()

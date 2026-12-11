@@ -125,6 +125,7 @@ export async function downloadMcqMarksheet(result: McqResult) {
 
   startPage();
   paragraph(result.examTitle, 25, true);
+  paragraph(result.batchTitle ?? "Batch not recorded", 18);
   y += 12;
   const columns = [
     [

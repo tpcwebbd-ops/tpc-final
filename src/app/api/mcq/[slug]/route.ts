@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, context: Context) {
     if (limited) return limited;
     const existing = request.cookies.get(cookieName(slug))?.value;
     const token = validToken(existing) ? existing! : randomBytes(32).toString("hex");
-    const data = await publicMcqExam(slug, hash(token));
+    const data = await publicMcqExam(slug, hash(token), request.nextUrl.searchParams.get("batch"));
     const response = NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
     response.cookies.set(cookieName(slug), token, {
       httpOnly: true,
@@ -53,8 +53,8 @@ export async function POST(request: NextRequest, context: Context) {
     const token = request.cookies.get(cookieName(slug))?.value;
     if (!validToken(token)) return mcqJson({ error: "Your examination session has expired. Reload the page." }, 401);
     const body = await request.json().catch(() => null);
-    if (body?.action === "start") return mcqJson(await startMcqExam(slug, hash(token!), body));
-    if (body?.action === "answer") return mcqJson(await answerMcqQuestion(slug, hash(token!), body));
+    if (body?.action === "start") return mcqJson(await startMcqExam(slug, hash(token!), body, request.nextUrl.searchParams.get("batch")));
+    if (body?.action === "answer") return mcqJson(await answerMcqQuestion(slug, hash(token!), body, request.nextUrl.searchParams.get("batch")));
     return mcqJson({ error: "Invalid examination action." }, 400);
   } catch (error) {
     return mcqError(error);

@@ -58,9 +58,9 @@ export default function McqLibrary({
   async function copy(item: McqExamSummary) {
     try {
       await navigator.clipboard.writeText(
-        new URL(mcqSharePath(item.slug, item.shortCode), window.location.origin).href,
+        new URL(mcqSharePath(item.slug, item.shortCode, undefined, item.shareAlias), window.location.origin).href,
       );
-      toast.success("Link copied.");
+      toast.success("Standalone link copied (no batch).");
     } catch {
       toast.error("Unable to copy the link.");
     }
@@ -117,7 +117,7 @@ export default function McqLibrary({
               </button>
             )}
             <button className="secondary-button" onClick={() => void copy(item)} type="button">
-              <Copy className="h-4 w-4" /> Copy link
+              <Copy className="h-4 w-4" /> Copy standalone link
             </button>
             {canDelete && (
               <button
