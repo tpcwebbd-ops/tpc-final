@@ -46,4 +46,3 @@ Update full page '/dashboard/practice-quiz' with those tabs.
 ------------------------------------------------------------------------------------------------------------
 Look at the page '/dashboard/practice-quiz' and inside the 
 ------------------------------------------------------------------------------------------------------------
-Look at the page '/dashboard/practice-quiz' and inside the 'Batch' tabs please Update the tabs as the following instructions. 

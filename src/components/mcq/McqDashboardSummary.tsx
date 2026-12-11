@@ -8,7 +8,7 @@
 
 "use client";
 
-import { ChevronDown, Copy, ExternalLink, Pencil, Plus, Trophy, UsersRound } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, ChevronDown, Copy, ExternalLink, Pencil, Plus, Trophy, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import { toast } from "@/components/ui/global-toast";
@@ -198,67 +198,89 @@ export default function McqDashboardSummary({
           {batches.currentData?.items.map((batch) => (
             <article
               key={batch.id}
-              className="min-w-0 rounded-xm border border-[#eadfca] bg-white p-5 shadow-[0_8px_24px_-20px_rgba(120,53,15,.45)]"
+              className="@container flex min-w-0 flex-col overflow-hidden rounded-xm border border-[#eadfca] bg-white shadow-[0_12px_30px_-22px_rgba(120,53,15,.5)]"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-amber-700">Batch</span>
-                  <h3 className="mt-1 break-words text-lg font-semibold text-stone-900">{batch.title}</h3>
+              <div className="bg-gradient-to-br from-[#f4dfc7] via-[#f7e8d5] to-[#f9efdf] p-5 text-stone-900">
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="min-w-0 break-words text-lg font-semibold leading-snug">{batch.title}</h3>
+                  {manage && canUpdate && (
+                    <button
+                      aria-label={`Edit ${batch.title}`}
+                      className="shrink-0 rounded-xm p-2 text-amber-900 transition hover:bg-white/60 hover:text-amber-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+                      onClick={() => onEditBatch(batch)}
+                      type="button"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
-                {manage && canUpdate && (
-                  <button
-                    aria-label={`Edit ${batch.title}`}
-                    className="rounded-xm p-2 text-stone-500 hover:bg-amber-50 hover:text-amber-800"
-                    onClick={() => onEditBatch(batch)}
-                    type="button"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
+                <div className="mt-5 grid grid-cols-1 gap-2 @sm:grid-cols-2">
+                  <div className="min-w-0 rounded-xm border border-white/70 bg-white/50 p-3">
+                    <p className="flex items-center gap-2 text-xs font-medium text-amber-900">
+                      <UsersRound className="h-4 w-4 shrink-0" aria-hidden="true" /> Participants
+                    </p>
+                    <p className="mt-2 text-2xl font-semibold leading-none">{batch.students}</p>
+                    <p className="mt-1.5 text-xs text-stone-600">Students participated</p>
+                  </div>
+                  <div className="min-w-0 rounded-xm border border-white/70 bg-white/50 p-3">
+                    <p className="flex items-center gap-2 text-xs font-medium text-amber-900">
+                      <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" /> Top performer
+                    </p>
+                    <p className="mt-2 break-words text-sm font-semibold leading-snug">
+                      {batch.topStudent?.name ?? "No results yet"}
+                    </p>
+                    {batch.topStudent ? (
+                      <div className="mt-2">
+                        <div className="mb-1 flex items-center justify-between gap-2 text-xs text-stone-600">
+                          <span>Average score</span>
+                          <span className="font-semibold text-amber-900">{Math.round(batch.topStudent.average)}%</span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-amber-900/15" aria-hidden="true">
+                          <div
+                            className="h-full rounded-full bg-amber-700"
+                            style={{ width: `${Math.max(0, Math.min(100, batch.topStudent.average))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-stone-600">Average score unavailable</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-1 flex-col p-4">
+                <div className={manage ? "mb-4 space-y-2" : "space-y-2"}>
+                  {(["practice", "monthly"] as const).map((kind) => (
+                    <AssessmentSection
+                      key={kind}
+                      kind={kind}
+                      batchId={batch.id}
+                      batchCode={batch.shortCode}
+                      quizzes={options.currentData ?? []}
+                      manage={manage && canUpdate}
+                      showLinks={manage}
+                      sort={sort}
+                      busy={assigning.isLoading}
+                      onChange={change}
+                      onResults={onResults}
+                    />
+                  ))}
+                </div>
+                {manage && (
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[#f0e8db] pt-4">
+                    <button
+                      className="inline-flex items-center gap-1.5 py-2 text-xs font-semibold text-amber-900 hover:underline"
+                      onClick={() => onResults(batch.id)}
+                      type="button"
+                    >
+                      View batch results <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <div className="ml-auto">
+                      <McqBatchDownload batch={batch} />
+                    </div>
+                  </div>
                 )}
               </div>
-              <div className="my-4 grid grid-cols-2 gap-2">
-                <div className="rounded-xm bg-[#faf6ee] p-3">
-                  <UsersRound className="mb-2 h-4 w-4 text-amber-700" />
-                  <p className="text-lg font-semibold">{batch.students}</p>
-                  <p className="text-xs text-stone-500">Participants</p>
-                </div>
-                <div className="rounded-xm bg-[#faf6ee] p-3">
-                  <Trophy className="mb-2 h-4 w-4 text-amber-700" />
-                  <p className="truncate text-sm font-semibold" title={batch.topStudent?.name}>
-                    {batch.topStudent?.name ?? "—"}
-                  </p>
-                  <p className="mt-1 text-xs text-stone-500">
-                    Top performer{batch.topStudent ? ` · ${Math.round(batch.topStudent.average)}%` : ""}
-                  </p>
-                </div>
-              </div>
-              {(["practice", "monthly"] as const).map((kind) => (
-                <AssessmentSection
-                  key={kind}
-                  kind={kind}
-                  batchId={batch.id}
-                  batchCode={batch.shortCode}
-                  quizzes={options.currentData ?? []}
-                  manage={manage && canUpdate}
-                  showLinks={manage}
-                  sort={sort}
-                  busy={assigning.isLoading}
-                  onChange={change}
-                  onResults={onResults}
-                />
-              ))}
-              {manage && (
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <McqBatchDownload batch={batch} />
-                  <button
-                    className="text-xs font-semibold text-amber-800 hover:underline"
-                    onClick={() => onResults(batch.id)}
-                    type="button"
-                  >
-                    View batch results →
-                  </button>
-                </div>
-              )}
             </article>
           ))}
         </div>
@@ -318,15 +340,20 @@ function AssessmentSection({
   const assigned = sorted.filter((q) => (q.batchIds ?? (q.batchId ? [q.batchId] : [])).includes(batchId));
   const available = sorted.filter((q) => !assigned.includes(q));
   return (
-    <details className="group border-t border-[#f0e8db] py-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-stone-700">
-        {kind === "practice" ? "Practice quizzes" : "Monthly tests"}
-        <span className="flex items-center gap-2 text-xs font-normal text-stone-500">
-          {assigned.length}
+    <details className="group rounded-xm border border-[#eee2d1] bg-[#fffaf3] px-3 transition open:bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xm bg-[#f5e8d5] text-amber-800">
+            {kind === "practice" ? <BookOpen className="h-4 w-4" /> : <CalendarDays className="h-4 w-4" />}
+          </span>
+          {kind === "practice" ? "Practice quizzes" : "Monthly tests"}
+        </span>
+        <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-stone-500">
+          <span className="rounded-full bg-white px-2 py-1 text-stone-700">{assigned.length}</span>
           <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
         </span>
       </summary>
-      <div className="space-y-2 pt-3">
+      <div className="space-y-2 border-t border-[#f0e8db] pb-3 pt-3">
         {assigned.length ? (
           assigned.map((q) => (
             <div key={q.id} className="rounded-xm border border-[#f0e8db] bg-[#faf7f1] p-3 text-xs">
