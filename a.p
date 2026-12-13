@@ -58,23 +58,16 @@ Task Update:
 * Website: Working on the Batch Quiz and Exam features [70% complete].
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
-Look at the page '/dashboard/practice-quiz' and update it as the following instructions. 
-* For Batch 1: 
-    - When I add new quiz then it will first check import url and then add only for batch 1 like 
-        - /q/B1/PQ1
-        - /q/B1/PQ2
-        - /q/B1/PQ4
-        - /q/B1/PQ5
-    - Next url will be /q/B1/PQ3 [because PQ3 is not found], if found then add /q/B1/PQ6 and so on. 
-    - Do not Mixed url with Batch B2 or Batch B3...
-    - Do the same features url for Monlty Test 
+সম্মানিত অভিভাবকবৃন্দ,
+আসসালামু আলাইকুম।
 
-* For Batch 2: 
-    - When I add new quiz then it will first check import url and then add only for batch 2 like 
-        - /q/B2/PQ1
-        - /q/B2/PQ2
-        - /q/B2/PQ4
-        - /q/B2/PQ5
-    - Next url will be /q/B2/PQ3 [because PQ3 is not found], if found then add /q/B2/PQ6 and so on. 
-    - Do not Mixed url with Batch B1 or Batch B3...
-    - Do the same features url for Monlty Test 
+আমি তৌফিকুর রহমান, TPC Kids English-এর অ্যাডমিন। এখন থেকে শিক্ষার্থীদের নিয়মিত কুইজের লিংকগুলো আমি এই গ্রুপে শেয়ার করব।
+
+আপনাদের অনুরোধ করছি, নিচের লিংকের মাধ্যমে সন্তানদের WorkBook Quiz – 01 সম্পন্ন করতে সহযোগিতা করবেন।
+
+🔗 Quiz Link:  https://www.tpc-eng.com/q/B2/PQ1
+
+আপনাদের আন্তরিক সহযোগিতার জন্য ধন্যবাদ।
+
+তৌফিকুর রহমান
+Admin | TPC Kids English
