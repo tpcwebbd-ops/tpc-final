@@ -58,7 +58,23 @@ Task Update:
 * Website: Working on the Batch Quiz and Exam features [70% complete].
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
-Look at the page '/q/B2/PQ9' And Look carefully How the exam is and update it as the following instructions. 
-- remove 'Save your private recovery code' features. 
-- When the screen is load for the first time then please add a Loader with percent and first full load all MCQ with single request and after complete the exam please send the data in a single request. 
-- Please implement Practice quiz with rtk-qury so user can take quiz with smooth interface and fast loading. 
+Look at the page '/dashboard/practice-quiz' and update it as the following instructions. 
+* For Batch 1: 
+    - When I add new quiz then it will first check import url and then add only for batch 1 like 
+        - /q/B1/PQ1
+        - /q/B1/PQ2
+        - /q/B1/PQ4
+        - /q/B1/PQ5
+    - Next url will be /q/B1/PQ3 [because PQ3 is not found], if found then add /q/B1/PQ6 and so on. 
+    - Do not Mixed url with Batch B2 or Batch B3...
+    - Do the same features url for Monlty Test 
+
+* For Batch 2: 
+    - When I add new quiz then it will first check import url and then add only for batch 2 like 
+        - /q/B2/PQ1
+        - /q/B2/PQ2
+        - /q/B2/PQ4
+        - /q/B2/PQ5
+    - Next url will be /q/B2/PQ3 [because PQ3 is not found], if found then add /q/B2/PQ6 and so on. 
+    - Do not Mixed url with Batch B1 or Batch B3...
+    - Do the same features url for Monlty Test 

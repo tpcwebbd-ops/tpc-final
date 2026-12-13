@@ -62,7 +62,7 @@ export default function McqQuizList({
   async function copyLink(item: McqExamSummary) {
     try {
       await navigator.clipboard.writeText(
-        new URL(mcqSharePath(item.slug, item.shortCode, batchCode, item.shareAlias), window.location.origin).href,
+        new URL(mcqSharePath(item.slug, item.batchLinkNumbers?.[batchId]?.toString(36).toUpperCase().padStart(3, "0") ?? item.shortCode, batchCode, item.shareAlias), window.location.origin).href,
       );
       toast.success("Public examination link copied.");
     } catch {
@@ -70,6 +70,12 @@ export default function McqQuizList({
     }
   }
   async function move(item: McqExamSummary, nextBatchId: string | null) {
+    if (!targetBatchId && item.batchId !== nextBatchId && (item.batchIds?.length || item.batchId)) {
+      if (!(await confirmDelete(
+        `Move "${item.title}"? This removes it from its current batches and their links will stop working. Existing results will remain.`,
+        { confirmLabel: "Move" },
+      ))) return;
+    }
     try {
       await assign({ id: item.id, batchId: nextBatchId }).unwrap();
       if (items.length === 1 && page > 1) setPage(page - 1);
@@ -141,7 +147,7 @@ export default function McqQuizList({
                 <Link
                   aria-label={`Open public examination: ${item.title}`}
                   className="secondary-button"
-                  href={mcqSharePath(item.slug, item.shortCode, batchCode, item.shareAlias)}
+                  href={mcqSharePath(item.slug, item.batchLinkNumbers?.[batchId]?.toString(36).toUpperCase().padStart(3, "0") ?? item.shortCode, batchCode, item.shareAlias)}
                   rel="noopener noreferrer"
                   target="_blank"
                 >

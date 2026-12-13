@@ -246,7 +246,14 @@ const exams = collection(),
   accounts = collection(),
   attempts = collection(),
   codeCounters = collection(),
-  shareAliases = collection();
+  shareAliases = collection(),
+  batchLinks = collection();
+const insertBatchLink = batchLinks.insertOne;
+batchLinks.insertOne = async (row) => {
+  if (batchLinks.rows.some((item) => item.batchId === row.batchId && item.examId === row.examId))
+    throw Object.assign(new Error("Duplicate batch assessment"), { code: 11000 });
+  return insertBatchLink(row);
+};
 const insertShareAlias = shareAliases.insertOne;
 shareAliases.insertOne = async (row) => {
   if (shareAliases.rows.some((item) => item.examId === row.examId))
@@ -264,6 +271,7 @@ const service = load("src/lib/services/mcq-exams.ts", {
     mcqAttemptsCollection: () => attempts,
     mcqCodeCountersCollection: () => codeCounters,
     mcqShareAliasesCollection: () => shareAliases,
+    mcqBatchLinksCollection: () => batchLinks,
   },
 });
 const input = (count = 2, maxAttempts) => ({
@@ -900,6 +908,7 @@ async function finish(exam, token, registration = register(), batchCode) {
   );
   await check("the question editor shows editable marks and the correct examination total", async () => {
     const editor = load("src/components/mcq/McqExamEditor.tsx", {
+      "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
       "@/components/ui/global-toast": { toast: {} },
       "@/components/ui/loading-state": loading,
       "@/lib/dashboard/mcq-exams": rules,
@@ -1336,6 +1345,7 @@ async function finish(exam, token, registration = register(), batchCode) {
         "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
       }).default;
       const summaryView = load("src/components/mcq/McqDashboardSummary.tsx", {
+        "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
         "./McqDownload": { McqBatchDownload: () => null },
         "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
         "@/lib/dashboard/mcq-short-link": load("src/lib/dashboard/mcq-short-link.ts"),
@@ -1467,6 +1477,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       completedAttempts: 4,
     };
     const Summary = load("src/components/mcq/McqDashboardSummary.tsx", {
+        "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
       "./McqDownload": { McqBatchDownload: () => null },
       "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
       "@/lib/dashboard/mcq-short-link": shortLinks,
@@ -1927,7 +1938,9 @@ async function finish(exam, token, registration = register(), batchCode) {
     const batch = await service.saveMcqBatch({ title: "Route test" });
     const exam = await service.saveMcqExam({ ...input(1), batchId: batch.id });
     const batchCode = (await service.mcqBatchOptions()).find((item) => item.id === batch.id).shortCode;
-    const quizCode = (await service.mcqQuizOptions()).find((item) => item.id === exam.id).shortCode;
+    const quizOption = (await service.mcqQuizOptions()).find((item) => item.id === exam.id);
+    const quizCode = quizOption.shortCode;
+    const batchQuizNumber = quizOption.batchLinkNumbers[batch.id];
     const component = () => null;
     const imports = {
       "next/navigation": {
@@ -1943,7 +1956,8 @@ async function finish(exam, token, registration = register(), batchCode) {
     const b = `B${parseInt(batchCode, 36)}`;
     const q = `PQ${parseInt(quizCode, 36)}`;
     assert.equal((await standalone({ params: Promise.resolve({ code: q }) })).props.slug, exam.slug);
-    const page = await batchPage({ params: Promise.resolve({ code: b, quiz: q }) });
+    const batchQuiz = `PQ${batchQuizNumber}`;
+    const page = await batchPage({ params: Promise.resolve({ code: b, quiz: batchQuiz }) });
     assert.equal(page.props.slug, exam.slug);
     assert.equal(page.props.batchCode, batchCode);
     await assert.rejects(() => batchPage({ params: Promise.resolve({ code: "B0", quiz: q }) }), /not found/);
@@ -1959,6 +1973,28 @@ async function finish(exam, token, registration = register(), batchCode) {
       params: Promise.resolve({ code: oldCode }),
     });
     assert.equal(response.headers.get("location"), `https://example.com/mcq/${exam.slug}?batch=${batchCode}`);
+  });
+  await check("batch links fill gaps independently for each batch and assessment type", async () => {
+    const one = await service.saveMcqBatch({ title: "Gap batch one" });
+    const two = await service.saveMcqBatch({ title: "Gap batch two" });
+    const batchOptions = await service.mcqBatchOptions();
+    const code = (batch) => batchOptions.find((item) => item.id === batch.id).shortCode;
+    const quizzes = [];
+    for (let i = 0; i < 5; i++) quizzes.push(await service.saveMcqExam({ ...input(1), batchId: one.id }));
+    await service.assignMcqExam(quizzes[4].id, two.id, "add");
+    await service.deleteMcqExam(quizzes[2].id);
+    const replacement = await service.saveMcqExam({ ...input(1), batchId: one.id });
+    const monthly = await service.saveMcqExam({ ...input(1), batchId: one.id, kind: "monthly" });
+    const options = await service.mcqQuizOptions();
+    const option = (exam) => options.find((item) => item.id === exam.id);
+    assert.equal(option(replacement).batchLinkNumbers[one.id], 3);
+    assert.equal(option(quizzes[4]).batchLinkNumbers[one.id], 5);
+    assert.equal(option(quizzes[4]).batchLinkNumbers[two.id], 1);
+    assert.equal(option(monthly).batchLinkNumbers[one.id], 1);
+    assert.equal(await service.mcqBatchLinkTarget(code(one), "practice", 3), replacement.slug);
+    assert.equal(await service.mcqBatchLinkTarget(code(two), "practice", 1), quizzes[4].slug);
+    assert.equal(await service.mcqBatchLinkTarget(code(one), "monthly", 1), monthly.slug);
+    assert.equal(await service.mcqBatchLinkTarget(code(two), "monthly", 1), null);
   });
   console.log(`Public MCQ exams: ${passed} scenarios passed, without live database writes.`);
 })()

@@ -58,6 +58,9 @@ export const mcqCodeCountersCollection = () =>
 export const mcqShareAliasesCollection = () =>
   database().collection<{ _id: string; examId: string }>("mcq_share_aliases");
 
+export const mcqBatchLinksCollection = () =>
+  database().collection<{ _id: string; batchId: string; examId: string; kind: "practice" | "monthly"; number: number }>("mcq_batch_links");
+
 let indexes: Promise<unknown> | undefined;
 export function ensureMcqIndexes() {
   indexes ??= (async () => {
@@ -71,6 +74,7 @@ export function ensureMcqIndexes() {
       mcqExamsCollection().createIndex({ shortCode: 1 }, { unique: true, sparse: true }),
       mcqBatchesCollection().createIndex({ shortCode: 1 }, { unique: true, sparse: true }),
       mcqShareAliasesCollection().createIndex({ examId: 1 }, { unique: true }),
+      mcqBatchLinksCollection().createIndex({ batchId: 1, examId: 1 }, { unique: true }),
       mcqExamsCollection().createIndex({ batchId: 1, createdAt: -1 }),
       mcqAccountsCollection().createIndex({ examId: 1, mobile: 1, batchId: 1 }, { unique: true }),
       mcqAttemptsCollection().createIndex({ examId: 1, status: 1, submittedAt: -1 }),

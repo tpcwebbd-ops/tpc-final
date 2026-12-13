@@ -9,6 +9,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
+import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
 import { LoadingState } from "@/components/ui/loading-state";
 import {
@@ -62,6 +63,21 @@ export default function McqExamEditor({
   );
   const [showBank, setShowBank] = useState(false);
   const [save, { isLoading }] = useSaveMcqExamMutation();
+  const confirm = useConfirmDelete();
+  async function removeQuestion(question: McqQuestion, index: number) {
+    if (!(await confirm(`Remove question ${index + 1} from this assessment?`, { confirmLabel: "Remove" }))) return;
+    setQuestions((rows) => rows.filter((row) => row.id !== question.id));
+  }
+  async function changeOptionCount(question: McqQuestion, index: number, count: number) {
+    if (count < question.options.length && !(await confirm(
+      `Remove the last option from question ${index + 1}?`, { confirmLabel: "Remove" },
+    ))) return;
+    setQuestions((rows) => rows.map((row) => row.id === question.id ? {
+      ...row,
+      options: Array.from({ length: count }, (_, i) => row.options[i] ?? ""),
+      correctOptionIndex: row.correctOptionIndex < count ? row.correctOptionIndex : 0,
+    } : row));
+  }
   function update(index: number, patch: Partial<McqQuestion>) {
     setQuestions((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   }
@@ -175,13 +191,7 @@ export default function McqExamEditor({
                 <select
                   aria-label={`Number of options for question ${index + 1}`}
                   className="input w-auto py-1"
-                  onChange={(event) => {
-                    const count = Number(event.target.value);
-                    update(index, {
-                      options: Array.from({ length: count }, (_, i) => question.options[i] ?? ""),
-                      correctOptionIndex: question.correctOptionIndex < count ? question.correctOptionIndex : 0,
-                    });
-                  }}
+                  onChange={(event) => void changeOptionCount(question, index, Number(event.target.value))}
                   value={question.options.length}
                 >
                   <option value={3}>3</option>
@@ -191,7 +201,7 @@ export default function McqExamEditor({
               <button
                 aria-label={`Remove question ${index + 1}`}
                 className="icon-button text-red-700"
-                onClick={() => setQuestions(questions.filter((row) => row.id !== question.id))}
+                onClick={() => void removeQuestion(question, index)}
                 type="button"
               >
                 <Trash2 className="h-4 w-4" />

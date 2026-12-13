@@ -43,6 +43,7 @@ import {
   mcqAccountsCollection,
   mcqAttemptsCollection,
   mcqBatchesCollection,
+  mcqBatchLinksCollection,
   mcqCodeCountersCollection,
   mcqExamsCollection,
   mcqShareAliasesCollection,
@@ -183,6 +184,53 @@ export async function mcqSlugFromSixCharacterCode(code: string): Promise<string 
   }
   return exam.slug;
 }
+// Each batch and assessment type has an independent namespace. The document ID
+// enforces uniqueness even when administrators assign assessments concurrently.
+async function reserveBatchLink(exam: McqExamDocument, batchId: string, preferred?: number) {
+  const links = mcqBatchLinksCollection();
+  const existing = await links.findOne({ batchId, examId: exam.id });
+  if (existing) return existing.number;
+  const kind = exam.kind === "monthly" ? "monthly" : "practice";
+  let number = preferred && preferred > 0 && preferred < 36 ** 3 ? preferred : 1;
+  let triedPreferred = number !== 1;
+  for (; number < 36 ** 3; number++) {
+    try {
+      await links.insertOne({ _id: `${batchId}:${kind}:${number}`, batchId, examId: exam.id, kind, number });
+      return number;
+    } catch (error) {
+      if (!error || typeof error !== "object" || !("code" in error) || error.code !== 11000) throw error;
+      const allocated = await links.findOne({ batchId, examId: exam.id });
+      if (allocated) return allocated.number;
+      if (triedPreferred) { number = 0; triedPreferred = false; }
+    }
+  }
+  throw new McqExamError(409, "No more batch share links available.");
+}
+
+// Preserve existing public paths before allocating links to newly assigned exams.
+async function initializeBatchLinks(batchId: string) {
+  const exams = await mcqExamsCollection().find({ ...batchFilter(batchId), deleting: { $ne: true } }).sort({ createdAt: 1, _id: 1 }).toArray();
+  for (const exam of exams.filter((item) => item.shortCode)) {
+    await reserveBatchLink(exam, batchId, parseInt(exam.shortCode!, 36));
+  }
+  for (const exam of exams.filter((item) => !item.shortCode)) await reserveBatchLink(exam, batchId);
+}
+
+export async function mcqBatchLinkTarget(batchCode: string, kind: McqExamKind, number: number) {
+  const batch = await mcqBatchesCollection().findOne({ shortCode: batchCode });
+  if (!batch) return null;
+  await ensureMcqIndexes();
+  await initializeBatchLinks(batch.id);
+  const link = await mcqBatchLinksCollection().findOne({ _id: `${batch.id}:${kind}:${number}` });
+  if (!link) return null;
+  const exam = await mcqExamsCollection().findOne({ _id: link.examId, deleting: { $ne: true } });
+  return exam && (exam.kind ?? "practice") === kind && (exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id) ? exam.slug : null;
+}
+
+async function batchLinkNumbers(exam: McqExamDocument) {
+  const links = await mcqBatchLinksCollection().find({ examId: exam.id }).toArray();
+  return Object.fromEntries(links.map((link) => [link.batchId, link.number]));
+}
 const examView = ({ _id, deleting, ...exam }: McqExamDocument): McqExam => {
   void _id;
   void deleting;
@@ -255,9 +303,13 @@ async function examBySlug(slug: string) {
 export async function saveMcqExam(value: unknown, id?: string) {
   const input = validateMcqExam(value);
   await ensureMcqIndexes();
-  if (input.batchId) await requireMcqBatch(input.batchId);
+  if (input.batchId) { await requireMcqBatch(input.batchId); await initializeBatchLinks(input.batchId); }
   const now = new Date().toISOString();
   if (id) {
+    const previous = await mcqExamsCollection().findOne({ _id: id, deleting: { $ne: true } });
+    if (!previous) throw new McqExamError(404, "Examination not found.");
+    const previousBatches = previous.batchIds ?? (previous.batchId ? [previous.batchId] : []);
+    for (const batch of previousBatches) await initializeBatchLinks(batch);
     // Older clients do not send a status. Their edits must not reopen a closed batch.
     if (!value || typeof value !== "object" || !("status" in value)) {
       const existing = await mcqExamsCollection().findOne({ _id: id, deleting: { $ne: true } });
@@ -278,6 +330,12 @@ export async function saveMcqExam(value: unknown, id?: string) {
       { returnDocument: "after" },
     );
     if (!updated) throw new McqExamError(404, "Examination not found.");
+    const updatedBatches = updated.batchIds ?? (updated.batchId ? [updated.batchId] : []);
+    for (const batch of previousBatches) {
+      if (!updatedBatches.includes(batch) || (previous.kind ?? "practice") !== (updated.kind ?? "practice"))
+        await mcqBatchLinksCollection().deleteOne({ batchId: batch, examId: id });
+    }
+    for (const batch of updatedBatches) await reserveBatchLink(updated, batch);
     return examView(updated);
   }
   const exam: McqExamDocument = {
@@ -292,6 +350,7 @@ export async function saveMcqExam(value: unknown, id?: string) {
   };
   exam.id = exam._id;
   await mcqExamsCollection().insertOne(exam);
+  if (exam.batchId) await reserveBatchLink(exam, exam.batchId);
   return examView(exam);
 }
 
@@ -315,6 +374,7 @@ export async function deleteMcqExam(id: string) {
     mcqAccountsCollection().deleteMany({ examId: id }),
   ]);
   await mcqExamsCollection().deleteOne({ _id: id });
+  await mcqBatchLinksCollection().deleteMany({ examId: id });
   return { ok: true, deletedAttempts: attempts.deletedCount, deletedStudents: accounts.deletedCount };
 }
 
@@ -365,11 +425,14 @@ export async function listMcqExams(page: number, batchId?: string, kind?: McqExa
       { $group: { _id: "$_id.examId", participants: { $sum: 1 }, completedAttempts: { $sum: "$count" } } },
     ])
     .toArray();
-  const items: McqExamSummary[] = exams.map((exam) => {
+  if (batchId && batchId !== UNASSIGNED_MCQ_BATCH) await initializeBatchLinks(batchId);
+  const linkNumbers = await Promise.all(exams.map(batchLinkNumbers));
+  const items: McqExamSummary[] = exams.map((exam, index) => {
     const { questions, ...item } = examView(exam);
     const count = counts.find((entry) => entry._id === exam.id);
     return {
       ...item,
+      batchLinkNumbers: linkNumbers[index],
       questionCount: questions.length,
       totalMarks: mcqTotalMarks(questions),
       participants: count?.participants ?? 0,
@@ -400,15 +463,19 @@ export async function mcqQuizOptions(): Promise<McqQuizOption[]> {
     )
     .sort({ createdAt: -1 })
     .toArray();
+  const batchIds = [...new Set(foundExams.flatMap((exam) => exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])))];
+  for (const batchId of batchIds) await initializeBatchLinks(batchId);
   const exams = await Promise.all(
     foundExams.map(async (exam) => ensureShareAlias(await ensureShortCode(exam, "exam"))),
   );
-  return exams.map((exam) => ({
+  const numbers = await Promise.all(exams.map(batchLinkNumbers));
+  return exams.map((exam, index) => ({
     id: exam.id,
     title: exam.title,
     slug: exam.slug,
     shortCode: exam.shortCode,
     shareAlias: exam.shareAlias,
+    batchLinkNumbers: numbers[index],
     status: mcqExamStatus(exam.status),
     batchId: exam.batchId ?? null,
     batchIds: exam.batchIds ?? (exam.batchId ? [exam.batchId] : []),
@@ -451,7 +518,8 @@ function batchFilter(batchId: string): Filter<McqExamDocument> {
 
 export async function assignMcqExam(id: string, batchId: string | null, action?: "add" | "remove") {
   if (!id || id.length > 128) throw new McqExamError(400, "Provide a valid practice quiz.");
-  if (batchId !== null) await requireMcqBatch(batchId);
+  await ensureMcqIndexes();
+  if (batchId !== null) { await requireMcqBatch(batchId); await initializeBatchLinks(batchId); }
   const current = await mcqExamsCollection().findOne({ _id: id, deleting: { $ne: true } });
   if (!current) throw new McqExamError(404, "Practice quiz not found.");
   const existing = current.batchIds ?? (current.batchId ? [current.batchId] : []);
@@ -469,6 +537,8 @@ export async function assignMcqExam(id: string, batchId: string | null, action?:
     { returnDocument: "after" },
   );
   if (!exam) throw new McqExamError(404, "Practice quiz not found.");
+  for (const oldBatch of existing) if (!batchIds.includes(oldBatch)) await mcqBatchLinksCollection().deleteOne({ batchId: oldBatch, examId: id });
+  for (const newBatch of batchIds) await reserveBatchLink(exam, newBatch);
   return examView(exam);
 }
 

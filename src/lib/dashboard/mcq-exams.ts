@@ -32,6 +32,7 @@ export type McqExam = McqExamInput & {
   slug: string;
   shortCode?: string;
   shareAlias?: string;
+  batchLinkNumbers?: Record<string, number>;
   createdAt: string;
   updatedAt: string;
   batchId: string | null;
@@ -115,6 +116,7 @@ export type McqQuizOption = {
   slug: string;
   shortCode?: string;
   shareAlias?: string;
+  batchLinkNumbers?: Record<string, number>;
   status: McqExamStatus;
   batchId: string | null;
   batchIds?: string[];

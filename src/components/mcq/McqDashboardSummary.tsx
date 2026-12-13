@@ -11,6 +11,7 @@
 import { ArrowRight, BookOpen, CalendarDays, ChevronDown, Copy, ExternalLink, Pencil, Plus, Trophy, UsersRound } from "lucide-react";
 import { useState } from "react";
 
+import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
 import type { McqBatchOption, McqExamKind, McqNameSort, McqQuizOption } from "@/lib/dashboard/mcq-exams";
 import { mcqSharePath } from "@/lib/dashboard/mcq-short-link";
@@ -47,8 +48,17 @@ export default function McqDashboardSummary({
   const options = useGetMcqQuizOptionsQuery();
   const summary = useGetMcqSummaryQuery();
   const [assign, assigning] = useAssignMcqExamMutation();
+  const confirm = useConfirmDelete();
   const stats = summary.currentData;
   async function change(id: string, batchId: string, action: "add" | "remove") {
+    if (action === "remove") {
+      const assessment = options.currentData?.find((item) => item.id === id);
+      const batch = batches.currentData?.items.find((item) => item.id === batchId);
+      if (!(await confirm(
+        `Remove "${assessment?.title ?? "this assessment"}" from "${batch?.title ?? "this batch"}"? Its batch link will stop working; the assessment and existing results will remain.`,
+        { confirmLabel: "Remove" },
+      ))) return;
+    }
     try {
       await assign({ id, batchId, action }).unwrap();
       toast.success(action === "add" ? "Assessment added to batch." : "Assessment removed from batch.");
@@ -417,7 +427,7 @@ function AssessmentSection({
                 )}
               </div>
               {showLinks && q.slug && batchCode && (
-                <AssessmentShareLink title={q.title} slug={q.slug} quizCode={q.shortCode} batchCode={batchCode} shareAlias={q.shareAlias} />
+                <AssessmentShareLink title={q.title} slug={q.slug} quizCode={q.batchLinkNumbers?.[batchId]?.toString(36).toUpperCase().padStart(3, "0") ?? q.shortCode} batchCode={batchCode} shareAlias={q.shareAlias} />
               )}
             </div>
           ))

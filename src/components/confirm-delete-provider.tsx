@@ -11,12 +11,14 @@
 import { AlertTriangle, Trash2, X } from "lucide-react";
 import { createContext, ReactNode, useCallback, useContext, useState } from "react";
 
-const ConfirmDeleteContext = createContext<((message: string) => Promise<boolean>) | null>(null);
+type ConfirmOptions = { confirmLabel?: string };
+const ConfirmDeleteContext = createContext<((message: string, options?: ConfirmOptions) => Promise<boolean>) | null>(null);
 
 export function ConfirmDeleteProvider({ children }: { children: ReactNode }) {
-  const [pending, setPending] = useState<{ message: string; resolve: (confirmed: boolean) => void } | null>(null);
+  const [pending, setPending] = useState<{ message: string; confirmLabel: string; resolve: (confirmed: boolean) => void } | null>(null);
   const confirmDelete = useCallback(
-    (message: string) => new Promise<boolean>((resolve) => setPending({ message, resolve })),
+    (message: string, options?: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => setPending({ message, confirmLabel: options?.confirmLabel ?? "Delete", resolve })),
     [],
   );
   const close = (confirmed: boolean) => {
@@ -30,6 +32,7 @@ export function ConfirmDeleteProvider({ children }: { children: ReactNode }) {
         <div className="fixed inset-0 z-[100] grid place-items-center bg-stone-950/30 p-4 backdrop-blur-sm">
           <section
             aria-modal="true"
+            aria-labelledby="confirm-delete-message"
             className="max-h-[calc(100vh-2rem)] w-full max-w-sm overflow-y-auto rounded-sm border border-[#eadfca] bg-[#fffaf0] p-5 shadow-2xl"
             role="dialog"
           >
@@ -46,7 +49,7 @@ export function ConfirmDeleteProvider({ children }: { children: ReactNode }) {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="mt-4 text-sm font-medium text-stone-700">{pending.message}</p>
+            <p id="confirm-delete-message" className="mt-4 text-sm font-medium text-stone-700">{pending.message}</p>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 className="cursor-pointer rounded-sm border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700"
@@ -61,7 +64,7 @@ export function ConfirmDeleteProvider({ children }: { children: ReactNode }) {
                 type="button"
               >
                 <Trash2 className="h-4 w-4" />
-                Delete
+                {pending.confirmLabel}
               </button>
             </div>
           </section>
