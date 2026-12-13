@@ -58,3 +58,7 @@ Task Update:
 * Website: Working on the Batch Quiz and Exam features [70% complete].
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
+Look at the page '/q/B2/PQ9' And Look carefully How the exam is and update it as the following instructions. 
+- remove 'Save your private recovery code' features. 
+- When the screen is load for the first time then please add a Loader with percent and first full load all MCQ with single request and after complete the exam please send the data in a single request. 
+- Please implement Practice quiz with rtk-qury so user can take quiz with smooth interface and fast loading. 

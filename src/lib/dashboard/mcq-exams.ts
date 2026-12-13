@@ -74,6 +74,7 @@ export type McqActiveAttempt = {
   totalMarks: number;
   questionIndex: number;
   question: Omit<McqQuestion, "correctOptionIndex">;
+  questions: Omit<McqQuestion, "correctOptionIndex">[];
   savedAnswers: number[];
   startedAt: string;
   questionStartedAt: string;
@@ -82,6 +83,7 @@ export type McqActiveAttempt = {
 export type McqStudentState =
   { status: "in-progress"; attempt: McqActiveAttempt } | { status: "submitted"; result: McqResult };
 export type McqPublicExam = {
+  questions: Omit<McqQuestion, "correctOptionIndex">[];
   batchId: string | null;
   batchTitle: string | null;
   title: string;

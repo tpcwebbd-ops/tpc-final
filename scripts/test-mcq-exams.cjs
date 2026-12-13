@@ -297,11 +297,16 @@ async function finish(exam, token, registration = register(), batchCode) {
   let state = await service.startMcqExam(exam.slug, token, registration, batchCode);
   while (state.status === "in-progress") {
     now += 1500;
-    state = await service.answerMcqQuestion(exam.slug, token, {
-      attemptId: state.attempt.id,
-      questionIndex: state.attempt.questionIndex,
-      answer: state.attempt.questionIndex % 2,
-    }, batchCode);
+    state = await service.answerMcqQuestion(
+      exam.slug,
+      token,
+      {
+        attemptId: state.attempt.id,
+        questionIndex: state.attempt.questionIndex,
+        answer: state.attempt.questionIndex % 2,
+      },
+      batchCode,
+    );
   }
   return state.result;
 }
@@ -368,8 +373,18 @@ async function finish(exam, token, registration = register(), batchCode) {
     await service.assignMcqExam(monthly.id, a.id, "add");
     await service.assignMcqExam(monthly.id, b.id, "add");
     const sharedCodes = await service.mcqBatchOptions();
-    await finish(monthly, "shared-monthly", register("01611111111", "Shared Student"), sharedCodes.find((x) => x.id === a.id).shortCode);
-    await finish(monthly, "shared-monthly-b", register("01611111111", "Shared Student"), sharedCodes.find((x) => x.id === b.id).shortCode);
+    await finish(
+      monthly,
+      "shared-monthly",
+      register("01611111111", "Shared Student"),
+      sharedCodes.find((x) => x.id === a.id).shortCode,
+    );
+    await finish(
+      monthly,
+      "shared-monthly-b",
+      register("01611111111", "Shared Student"),
+      sharedCodes.find((x) => x.id === b.id).shortCode,
+    );
     const sharedCards = (await service.listMcqBatches(1)).items.filter((item) => [a.id, b.id].includes(item.id));
     assert.ok(
       sharedCards.every(
@@ -464,7 +479,14 @@ async function finish(exam, token, registration = register(), batchCode) {
         totalMarks: 2,
         totalTimeMs: 12000,
         kind: index % 2 ? "practice" : "monthly",
-        questions: [{ id: "question-" + index, question: "Question text " + index, options: ["First", "Second"], correctOptionIndex: 1 }],
+        questions: [
+          {
+            id: "question-" + index,
+            question: "Question text " + index,
+            options: ["First", "Second"],
+            correctOptionIndex: 1,
+          },
+        ],
         answers: [0],
         questionTimesMs: [12000],
       }));
@@ -625,8 +647,16 @@ async function finish(exam, token, registration = register(), batchCode) {
       const answersStart = drawn.indexOf("Answers to assigned assessments");
       const reviewsStart = drawn.indexOf("Completed results and answer reviews");
       assert.ok(summaryStart < questionsStart && questionsStart < answersStart && answersStart < reviewsStart);
-      assert.ok(results.every((result) => drawn.slice(summaryStart, questionsStart).some((line) => line.includes(result.studentName))));
-      assert.ok(drawn.slice(summaryStart, questionsStart).some((line) => line.includes("Attempt 2") && line.includes("Score: 2 / 2")));
+      assert.ok(
+        results.every((result) =>
+          drawn.slice(summaryStart, questionsStart).some((line) => line.includes(result.studentName)),
+        ),
+      );
+      assert.ok(
+        drawn
+          .slice(summaryStart, questionsStart)
+          .some((line) => line.includes("Attempt 2") && line.includes("Score: 2 / 2")),
+      );
       assert.equal(saved, "Batch-batch-report.pdf");
     } finally {
       global.document = previousDocument;
@@ -910,19 +940,33 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.equal(rules.normalizeMcqMobile("017ABC12345678"), null);
     },
   );
-  await check("public links reveal only the current question and no answer keys", async () => {
+  await check("public links load all questions without answer keys", async () => {
     const exam = await service.saveMcqExam(input());
     assert.notEqual(exam.slug, (await service.saveMcqExam(input())).slug);
     const info = await service.publicMcqExam(exam.slug, "guest");
     assert.equal(info.state, null);
-    assert.ok(!("questions" in info));
+    assert.equal(info.questions.length, 2);
+    assert.ok(!JSON.stringify(info).includes("correctOptionIndex"));
     const state = await service.startMcqExam(exam.slug, "guest", register());
     assert.equal(state.attempt.questionIndex, 0);
     assert.equal(state.attempt.question.options.length, 4);
     assert.ok(!JSON.stringify(state).includes("correctOptionIndex"));
-    assert.ok(!JSON.stringify(state).includes("Question 2"));
-    assert.ok(!("questions" in state.attempt));
+    assert.equal(state.attempt.questions.length, 2);
     await assert.rejects(() => service.startMcqExam("missing", "guest", register()), { status: 404 });
+  });
+  await check("bulk submission validates, grades and retries safely", async () => {
+    const exam = await service.saveMcqExam(input());
+    const state = await service.startMcqExam(exam.slug, "bulk", register());
+    const body = { attemptId: state.attempt.id, answers: [0, 1], questionTimesMs: [1000, 2000] };
+    await assert.rejects(() => service.submitMcqExam(exam.slug, "other", body), { status: 404 });
+    await assert.rejects(() => service.submitMcqExam(exam.slug, "bulk", { ...body, answers: [0, 9] }), { status: 400 });
+    const result = await service.submitMcqExam(exam.slug, "bulk", body);
+    assert.equal(result.status, "submitted");
+    assert.deepEqual(result.result.answers, body.answers);
+    assert.deepEqual(result.result.questionTimesMs, body.questionTimesMs);
+    assert.equal(result.result.timingUnverified, true);
+    assert.equal((await service.submitMcqExam(exam.slug, "bulk", body)).result.id, result.result.id);
+    await assert.rejects(() => service.submitMcqExam(exam.slug, "bulk", { ...body, answers: [1, 1] }), { status: 409 });
   });
   await check("recovery code transfers a saved attempt without exposing its secret", async () => {
     const exam = await service.saveMcqExam(input());
@@ -934,37 +978,74 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.ok(!JSON.stringify(state).includes(recoveryKey));
     assert.notEqual(attempts.rows.find((row) => row._id === registration.attemptId).recoveryHash, recoveryKey);
     now += 1200;
-    const next = await service.answerMcqQuestion(exam.slug, "original", { attemptId: state.attempt.id, questionIndex: 0, answer: 0 });
-    await assert.rejects(() => service.recoverMcqAttempt(exam.slug, "new-session", { code: "invalid" }), { status: 400 });
-    await assert.rejects(() => service.recoverMcqAttempt(exam.slug, "new-session", { code: `${registration.attemptId}.${"0".repeat(32)}` }), { status: 404 });
+    const next = await service.answerMcqQuestion(exam.slug, "original", {
+      attemptId: state.attempt.id,
+      questionIndex: 0,
+      answer: 0,
+    });
+    await assert.rejects(() => service.recoverMcqAttempt(exam.slug, "new-session", { code: "invalid" }), {
+      status: 400,
+    });
+    await assert.rejects(
+      () =>
+        service.recoverMcqAttempt(exam.slug, "new-session", { code: `${registration.attemptId}.${"0".repeat(32)}` }),
+      { status: 404 },
+    );
     await assert.rejects(() => service.recoverMcqAttempt(other.slug, "new-session", { code }), { status: 404 });
     const recovered = await service.recoverMcqAttempt(exam.slug, "new-session", { code });
     assert.equal(recovered.attempt.id, next.attempt.id);
     assert.equal(recovered.attempt.questionIndex, 1);
     assert.deepEqual(recovered.attempt.savedAnswers, [0]);
     assert.ok(!JSON.stringify(recovered).includes("recoveryHash"));
-    await assert.rejects(() => service.answerMcqQuestion(exam.slug, "original", { attemptId: state.attempt.id, questionIndex: 1, answer: 0 }), { status: 404 });
+    await assert.rejects(
+      () =>
+        service.answerMcqQuestion(exam.slug, "original", { attemptId: state.attempt.id, questionIndex: 1, answer: 0 }),
+      { status: 404 },
+    );
     now += 800;
-    const completed = await service.answerMcqQuestion(exam.slug, "new-session", { attemptId: state.attempt.id, questionIndex: 1, answer: 0 });
+    const completed = await service.answerMcqQuestion(exam.slug, "new-session", {
+      attemptId: state.attempt.id,
+      questionIndex: 1,
+      answer: 0,
+    });
     assert.equal(completed.status, "submitted");
     assert.deepEqual(completed.result.questionTimesMs, [1200, 800]);
     assert.equal((await service.recoverMcqAttempt(exam.slug, "another-session", { code })).status, "submitted");
   });
-  await check("public API rejects old bulk submissions and rate-limits recovery", async () => {
+  await check("public API routes bulk submissions and rate-limits recovery", async () => {
     const limits = [];
     let recoveryCalls = 0;
     const route = load("src/app/api/mcq/[slug]/route.ts", {
       "next/server": {},
-      "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async (_request, scope) => { limits.push(scope); return scope === "public-mcq-recover" ? { status: 429 } : null; } },
-      "@/app/api/lib/mcq-exam-access": { mcqJson: (data, status = 200) => ({ data, status }), mcqError: (error) => { throw error; } },
+      "@/app/api/lib/api-rate-limit": {
+        rateLimitDistributed: async (_request, scope) => {
+          limits.push(scope);
+          return scope === "public-mcq-recover" ? { status: 429 } : null;
+        },
+      },
+      "@/app/api/lib/mcq-exam-access": {
+        mcqJson: (data, status = 200) => ({ data, status }),
+        mcqError: (error) => {
+          throw error;
+        },
+      },
       "@/app/api/lib/request-security": { validateCookieApiWrite: () => null },
-      "@/lib/services/mcq-exams": { recoverMcqAttempt: async () => { recoveryCalls++; } },
+      "@/lib/services/mcq-exams": {
+        recoverMcqAttempt: async () => {
+          recoveryCalls++;
+        },
+        submitMcqExam: async (_slug, _token, body) => ({ status: "submitted", answers: body.answers }),
+      },
     });
-    const request = (body) => ({ cookies: { get: () => ({ value: "a".repeat(64) }) }, json: async () => body, nextUrl: new URL("https://example.com/api/mcq/test") });
+    const request = (body) => ({
+      cookies: { get: () => ({ value: "a".repeat(64) }) },
+      json: async () => body,
+      nextUrl: new URL("https://example.com/api/mcq/test"),
+    });
     const context = { params: Promise.resolve({ slug: "a".repeat(32) }) };
-    const outdated = await route.POST(request({ action: "submit", answers: [0, 0] }), context);
-    assert.equal(outdated.status, 409);
-    assert.match(outdated.data.error, /reload/i);
+    const submitted = await route.POST(request({ action: "submit", answers: [0, 0] }), context);
+    assert.equal(submitted.status, 200);
+    assert.deepEqual(submitted.data.answers, [0, 0]);
     const limited = await route.POST(request({ action: "recover", code: "invalid" }), context);
     assert.equal(limited.status, 429);
     assert.equal(recoveryCalls, 0);
@@ -975,7 +1056,13 @@ async function finish(exam, token, registration = register(), batchCode) {
     const state = await service.startMcqExam(exam.slug, "restore", register());
     const attemptId = state.attempt.id;
     now += 1500;
-    const next = await service.answerMcqQuestion(exam.slug, "restore", { attemptId, questionIndex: 0, answer: 0, legacyRecovery: true, questionTimeMs: 99 });
+    const next = await service.answerMcqQuestion(exam.slug, "restore", {
+      attemptId,
+      questionIndex: 0,
+      answer: 0,
+      legacyRecovery: true,
+      questionTimeMs: 99,
+    });
     assert.equal(next.attempt.questionIndex, 1);
     assert.deepEqual(next.attempt.savedAnswers, [0]);
     now += 500;
@@ -1790,9 +1877,11 @@ async function finish(exam, token, registration = register(), batchCode) {
     const code = (batch) => options.find((item) => item.id === batch.id).shortCode;
     const quiz = (await service.mcqQuizOptions()).find((item) => item.id === exam.id);
     const links = load("src/lib/dashboard/mcq-short-link.ts");
-    const paths = [links.mcqSharePath(exam.slug, quiz.shortCode, undefined, quiz.shareAlias),
+    const paths = [
+      links.mcqSharePath(exam.slug, quiz.shortCode, undefined, quiz.shareAlias),
       links.mcqSharePath(exam.slug, quiz.shortCode, code(one), quiz.shareAlias),
-      links.mcqSharePath(exam.slug, quiz.shortCode, code(two), quiz.shareAlias)];
+      links.mcqSharePath(exam.slug, quiz.shortCode, code(two), quiz.shareAlias),
+    ];
     assert.equal(new Set(paths).size, 3);
     assert.match(paths[0], /^\/p\/PQ[0-9]+$/);
     assert.match(paths[1], /^\/q\/B[0-9]+\/PQ[0-9]+$/);
@@ -1808,15 +1897,29 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal((await service.publicMcqExam(exam.slug, "same-token")).state.result.id, standalone.id);
     assert.equal((await service.publicMcqExam(exam.slug, "same-token", code(one))).state.result.id, inOne.id);
     assert.equal((await service.publicMcqExam(exam.slug, "same-token", code(two))).state.result.id, inTwo.id);
-    await assert.rejects(() => service.startMcqExam(exam.slug, "same-token", register(mobile), code(one)), { status: 403 });
-    assert.deepEqual((await service.mcqExamResults(exam.id, 1, { batchId: one.id })).items.map((x) => x.id), [inOne.id]);
-    assert.deepEqual((await service.mcqExamResults(exam.id, 1, { batchId: two.id })).items.map((x) => x.id), [inTwo.id]);
-    assert.deepEqual((await service.mcqExamResults(exam.id, 1, { batchId: rules.UNASSIGNED_MCQ_BATCH })).items.map((x) => x.id), [standalone.id]);
+    await assert.rejects(() => service.startMcqExam(exam.slug, "same-token", register(mobile), code(one)), {
+      status: 403,
+    });
+    assert.deepEqual(
+      (await service.mcqExamResults(exam.id, 1, { batchId: one.id })).items.map((x) => x.id),
+      [inOne.id],
+    );
+    assert.deepEqual(
+      (await service.mcqExamResults(exam.id, 1, { batchId: two.id })).items.map((x) => x.id),
+      [inTwo.id],
+    );
+    assert.deepEqual(
+      (await service.mcqExamResults(exam.id, 1, { batchId: rules.UNASSIGNED_MCQ_BATCH })).items.map((x) => x.id),
+      [standalone.id],
+    );
     delete attempts.rows.find((x) => x._id === standalone.id).batchId;
     delete attempts.rows.find((x) => x._id === standalone.id).batchTitle;
     assert.equal((await service.mcqExamResult(exam.id, standalone.id)).batchTitle, "Batch not recorded");
     await service.assignMcqExam(exam.id, one.id, "remove");
-    assert.deepEqual((await service.mcqExamResults(exam.id, 1, { batchId: one.id })).items.map((x) => x.id), [inOne.id]);
+    assert.deepEqual(
+      (await service.mcqExamResults(exam.id, 1, { batchId: one.id })).items.map((x) => x.id),
+      [inOne.id],
+    );
     assert.equal((await service.mcqExamResults(exam.id, 1, { batchId: two.id })).items[0].batchTitle, two.title);
     await assert.rejects(() => service.startMcqExam(exam.slug, "another", register(), code(one)), { status: 404 });
   });
@@ -1827,7 +1930,11 @@ async function finish(exam, token, registration = register(), batchCode) {
     const quizCode = (await service.mcqQuizOptions()).find((item) => item.id === exam.id).shortCode;
     const component = () => null;
     const imports = {
-      "next/navigation": { notFound: () => { throw new Error("not found"); } },
+      "next/navigation": {
+        notFound: () => {
+          throw new Error("not found");
+        },
+      },
       "@/components/mcq/McqStudentExam": { default: component },
       "@/lib/services/mcq-exams": service,
     };
@@ -1848,7 +1955,9 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async () => null },
     });
     const oldCode = batchCode + quizCode;
-    const response = await route.GET(new Request(`https://example.com/q/${oldCode}`), { params: Promise.resolve({ code: oldCode }) });
+    const response = await route.GET(new Request(`https://example.com/q/${oldCode}`), {
+      params: Promise.resolve({ code: oldCode }),
+    });
     assert.equal(response.headers.get("location"), `https://example.com/mcq/${exam.slug}?batch=${batchCode}`);
   });
   console.log(`Public MCQ exams: ${passed} scenarios passed, without live database writes.`);

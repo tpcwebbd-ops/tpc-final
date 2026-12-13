@@ -1,4 +1,4 @@
-﻿/*
+/*
 |-----------------------------------------
 | setting up McqStudentExam.tsx for the App
 | @author: Toufiquer Rahman<toufiquer.0@gmail.com>
@@ -19,42 +19,19 @@ import McqResultView from "./McqResultView";
 
 type ExamKey = { slug: string; batchCode?: string };
 const draftKey = (id: string) => `mcq-attempt:${id}`;
-
-function readLegacyAnswers(attempt: McqActiveAttempt): number[] | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(draftKey(attempt.id)) || "null") as {
-      answers?: unknown;
-      index?: unknown;
-    } | null;
-    if (
-      value &&
-      Array.isArray(value.answers) &&
-      value.index === value.answers.length &&
-      value.answers.length > attempt.questionIndex &&
-      value.answers.length <= attempt.questionCount &&
-      value.answers.every((answer) => Number.isInteger(answer) && answer >= 0 && answer < 5) &&
-      attempt.savedAnswers.every((answer, index) => (value.answers as number[])[index] === answer)
-    )
-      return value.answers;
-  } catch {
-    // No recoverable draft from the earlier version.
-  }
-  return null;
-}
-function clearLegacyAnswers(id: string) {
-  try {
-    localStorage.removeItem(draftKey(id));
-  } catch {
-    /* Storage is optional. */
-  }
-}
+type Draft = { answers: number[]; times: number[]; questionStartedAt: number };
 
 export default function McqStudentExam({ slug, batchCode }: ExamKey) {
   const key = { slug, batchCode };
   const query = useGetPublicMcqQuery(key, { refetchOnMountOrArgChange: true });
   const [state, setState] = useState<McqStudentState | null | undefined>();
   const [registerAgain, setRegisterAgain] = useState(false);
-  const [recoveryCode, setRecoveryCode] = useState("");
+  const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
+  useEffect(() => {
+    const progress = (event: Event) => setDownloadPercent((event as CustomEvent<number>).detail);
+    window.addEventListener("mcq-download-progress", progress);
+    return () => window.removeEventListener("mcq-download-progress", progress);
+  }, []);
   const exam = query.data;
   const current = state === undefined ? exam?.state : state;
   const result = current?.status === "submitted" ? current.result : null;
@@ -62,9 +39,19 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
     <main className="min-h-[60vh] bg-[#fffaf0] px-4 py-8 sm:px-6">
       <section className="mx-auto max-w-3xl space-y-5 rounded-sm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-6">
         {query.isLoading && (
-          <p className="py-8 text-center text-stone-500" role="status">
-            Loading examination…
-          </p>
+          <div className="space-y-3 py-8 text-center" role="status">
+            <LoaderCircle className="mx-auto h-8 w-8 animate-spin text-amber-600 motion-reduce:animate-none" />
+            <p className="font-semibold text-stone-700">
+              Loading examination… {downloadPercent === null ? "" : `${downloadPercent}%`}
+            </p>
+            <progress
+              aria-label="Loading examination"
+              className="h-2 w-full accent-amber-600"
+              max={100}
+              value={downloadPercent ?? undefined}
+            />
+            <p className="text-xs text-stone-500">Loading all questions in one request</p>
+          </div>
         )}
         {query.error && (
           <div className="rounded-sm bg-red-50 p-3 text-sm text-red-700" role="alert">
@@ -94,16 +81,8 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
                   allowStart={exam.status === "running"}
                   initialMobile={result?.mobile}
                   initialName={result?.studentName}
-                  onStarted={(next, code) => {
+                  onStarted={(next) => {
                     setState(next);
-                    setRecoveryCode(code ?? "");
-                    if (code) {
-                      try {
-                        sessionStorage.setItem(`mcq-recovery:${code.split(".")[0]}`, code);
-                      } catch {
-                        /* Copying remains available. */
-                      }
-                    }
                     setRegisterAgain(false);
                   }}
                 />
@@ -122,13 +101,7 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
                     {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}
                   </p>
                 </header>
-                <McqRecoveryCode key={current.attempt.id} attemptId={current.attempt.id} code={recoveryCode} />
-                <McqQuestions
-                  attempt={current.attempt}
-                  examKey={key}
-                  key={`${current.attempt.id}:${current.attempt.questionIndex}`}
-                  onCompleted={setState}
-                />
+                <McqQuestions attempt={current.attempt} examKey={key} key={current.attempt.id} onCompleted={setState} />
               </>
             ) : (
               <>
@@ -162,15 +135,13 @@ function McqRegistration({
   allowStart: boolean;
   initialName?: string;
   initialMobile?: string;
-  onStarted: (state: McqStudentState, code?: string) => void;
+  onStarted: (state: McqStudentState) => void;
 }) {
   const [name, setName] = useState(initialName);
   const [mobile, setMobile] = useState(initialMobile);
   const [error, setError] = useState("");
-  const [recoveryInput, setRecoveryInput] = useState("");
   const [update, { isLoading }] = useUpdatePublicMcqMutation();
   const attemptId = useRef("");
-  const recoveryKey = useRef("");
   const inFlight = useRef(false);
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -178,32 +149,10 @@ function McqRegistration({
     inFlight.current = true;
     setError("");
     attemptId.current ||= crypto.randomUUID();
-    recoveryKey.current ||= crypto.randomUUID().replaceAll("-", "");
     try {
-      sessionStorage.setItem(`mcq-recovery:${attemptId.current}`, `${attemptId.current}.${recoveryKey.current}`);
-    } catch {
-      /* The code is also shown after starting. */
-    }
-    try {
-      const next = await update({
-        ...examKey,
-        body: { action: "start", name, mobile, attemptId: attemptId.current, recoveryKey: recoveryKey.current },
-      }).unwrap();
-      const actualId = next.status === "in-progress" ? next.attempt.id : next.result.id;
-      onStarted(next, actualId === attemptId.current ? `${attemptId.current}.${recoveryKey.current}` : undefined);
-    } catch (cause) {
-      setError(mcqApiError(cause));
-    } finally {
-      inFlight.current = false;
-    }
-  }
-  async function recover() {
-    if (inFlight.current || !recoveryInput.trim()) return;
-    inFlight.current = true;
-    setError("");
-    try {
-      const code = recoveryInput.trim().toLowerCase();
-      onStarted(await update({ ...examKey, body: { action: "recover", code } }).unwrap(), code);
+      onStarted(
+        await update({ ...examKey, body: { action: "start", name, mobile, attemptId: attemptId.current } }).unwrap(),
+      );
     } catch (cause) {
       setError(mcqApiError(cause));
     } finally {
@@ -212,15 +161,11 @@ function McqRegistration({
   }
   return (
     <form className="space-y-4" onSubmit={(event) => void submit(event)}>
-      {allowStart ? (
-        <p className="text-sm text-stone-600">
-          Answer one question at a time. Each answer is saved securely before the next question appears.
-        </p>
-      ) : (
-        <p className="text-sm text-stone-600">
-          This examination is not currently open for new attempts. Existing attempts can still be recovered.
-        </p>
-      )}
+      <p className="text-sm text-stone-600">
+        {allowStart
+          ? "Answer one question at a time. Your answers are submitted together when you finish."
+          : "This examination is not currently open for new attempts."}
+      </p>
       {allowStart && (
         <fieldset className="space-y-4" disabled={isLoading}>
           <label className="block text-sm font-medium">
@@ -232,7 +177,6 @@ function McqRegistration({
               onChange={(event) => {
                 setName(event.target.value);
                 attemptId.current = "";
-                recoveryKey.current = "";
               }}
               required
               value={name}
@@ -248,7 +192,6 @@ function McqRegistration({
               onChange={(event) => {
                 setMobile(event.target.value);
                 attemptId.current = "";
-                recoveryKey.current = "";
               }}
               required
               type="tel"
@@ -265,65 +208,50 @@ function McqRegistration({
           {error}
         </p>
       )}
-      <details className="rounded-sm border border-[#eadfca] bg-[#fffaf0] p-4">
-        <summary className="cursor-pointer text-sm font-semibold text-amber-900">Recover an existing attempt</summary>
-        <p className="mt-2 text-sm text-stone-600">Enter the private recovery code you saved when you started.</p>
-        <label className="mt-2 block text-sm font-medium">
-          Recovery code
-          <input
-            autoComplete="off"
-            className="input mt-1"
-            onChange={(event) => setRecoveryInput(event.target.value)}
-            value={recoveryInput}
-          />
-        </label>
-        <button
-          className="secondary-button mt-2"
-          disabled={isLoading || !recoveryInput.trim()}
-          onClick={() => void recover()}
-          type="button"
-        >
-          {isLoading ? "Recovering…" : "Recover attempt"}
-        </button>
-      </details>
     </form>
   );
 }
 
-function McqRecoveryCode({ attemptId, code }: { attemptId: string; code: string }) {
-  const [copied, setCopied] = useState(false);
-  const [savedCode] = useState(() => {
-    if (code) return code;
-    try {
-      return sessionStorage.getItem(`mcq-recovery:${attemptId}`) ?? "";
-    } catch {
-      return "";
+function initialDraft(attempt: McqActiveAttempt): Draft {
+  const fallback = {
+    answers: attempt.savedAnswers,
+    times: attempt.savedAnswers.map(() => 0),
+    questionStartedAt: Date.now(),
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(draftKey(attempt.id)) || "null");
+    if (
+      saved &&
+      Array.isArray(saved.answers) &&
+      saved.answers.length >= attempt.savedAnswers.length &&
+      saved.answers.length <= attempt.questionCount &&
+      attempt.savedAnswers.every((answer, i) => saved.answers[i] === answer) &&
+      saved.answers.every(
+        (answer: unknown, i: number) =>
+          Number.isInteger(answer) &&
+          (answer as number) >= 0 &&
+          (answer as number) < attempt.questions[i].options.length,
+      )
+    ) {
+      return {
+        answers: saved.answers,
+        times:
+          Array.isArray(saved.times) &&
+          saved.times.length === saved.answers.length &&
+          saved.times.every((time: unknown) => typeof time === "number" && Number.isFinite(time) && time >= 0)
+            ? saved.times
+            : saved.answers.map(() => 0),
+        questionStartedAt:
+          typeof saved.questionStartedAt === "number" && Number.isFinite(saved.questionStartedAt)
+            ? saved.questionStartedAt
+            : Date.now(),
+      };
     }
-  });
-  if (!savedCode) return null;
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(savedCode);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
+  } catch {
+    /* Storage is optional. */
   }
-  return (
-    <details className="rounded-sm border border-amber-200 bg-amber-50 p-3 text-sm" open>
-      <summary className="cursor-pointer font-semibold text-amber-900">Save your private recovery code</summary>
-      <p className="mt-2 text-stone-700">
-        Save this code somewhere outside this browser. It lets you recover this attempt if your browser session is lost.
-        Anyone with the code can access the attempt.
-      </p>
-      <code className="mt-2 block break-all rounded-sm bg-white p-2 text-xs select-all">{savedCode}</code>
-      <button className="secondary-button mt-2" onClick={() => void copyCode()} type="button">
-        {copied ? "Copied" : "Copy recovery code"}
-      </button>
-    </details>
-  );
+  return fallback;
 }
-
 function McqQuestions({
   attempt,
   examKey,
@@ -333,28 +261,49 @@ function McqQuestions({
   examKey: ExamKey;
   onCompleted: (state: McqStudentState) => void;
 }) {
-  const [legacy, setLegacy] = useState(() => readLegacyAnswers(attempt));
+  const [draft, setDraft] = useState(() => initialDraft(attempt));
   const [answer, setAnswer] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [restoring, setRestoring] = useState(false);
   const [update, { isLoading }] = useUpdatePublicMcqMutation();
   const inFlight = useRef(false);
-  const [now, setNow] = useState(() => Date.parse(attempt.serverNow));
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const started = performance.now();
-    const timer = window.setInterval(() => setNow(Date.parse(attempt.serverNow) + performance.now() - started), 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [attempt.serverNow]);
+  }, []);
+  const index = Math.min(draft.answers.length, attempt.questionCount - 1);
+  const question = attempt.questions[index];
+  const ready = draft.answers.length === attempt.questionCount;
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (answer === null || inFlight.current) return;
-    inFlight.current = true;
+    if ((!ready && answer === null) || inFlight.current) return;
+    const next = ready
+      ? draft
+      : {
+          answers: [...draft.answers, answer!],
+          times: [...draft.times, Math.max(0, Date.now() - draft.questionStartedAt)],
+          questionStartedAt: Date.now(),
+        };
+    setDraft(next);
+    setAnswer(null);
     setError("");
+    try {
+      localStorage.setItem(draftKey(attempt.id), JSON.stringify(next));
+    } catch {
+      /* Storage is optional. */
+    }
+    if (next.answers.length < attempt.questionCount) return;
+    inFlight.current = true;
     try {
       const result = await update({
         ...examKey,
-        body: { action: "answer", attemptId: attempt.id, questionIndex: attempt.questionIndex, answer },
+        body: { action: "submit", attemptId: attempt.id, answers: next.answers, questionTimesMs: next.times },
       }).unwrap();
+      try {
+        localStorage.removeItem(draftKey(attempt.id));
+      } catch {
+        /* Storage is optional. */
+      }
       onCompleted(result);
     } catch (cause) {
       setError(mcqApiError(cause));
@@ -362,82 +311,11 @@ function McqQuestions({
       inFlight.current = false;
     }
   }
-  async function restore() {
-    if (!legacy || inFlight.current) return;
-    inFlight.current = true;
-    setRestoring(true);
-    setError("");
-    try {
-      let index = attempt.questionIndex;
-      let state: McqStudentState | undefined;
-      while (index < legacy.length) {
-        state = await update({
-          ...examKey,
-          body: {
-            action: "answer",
-            attemptId: attempt.id,
-            questionIndex: index,
-            answer: legacy[index],
-            legacyRecovery: true,
-          },
-        }).unwrap();
-        const confirmed = state.status === "submitted" ? state.result.answers : state.attempt.savedAnswers;
-        if (confirmed.some((saved, i) => i < legacy.length && saved !== legacy[i]))
-          throw new Error("Saved answers differ from this browser's draft. Reload to review the server progress.");
-        if (state.status === "submitted") break;
-        // A retry can return a later, already-confirmed question.
-        if (state.attempt.questionIndex <= index) throw new Error("Could not restore saved progress.");
-        index = state.attempt.questionIndex;
-      }
-      clearLegacyAnswers(attempt.id);
-      setLegacy(null);
-      if (state) onCompleted(state);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : mcqApiError(cause));
-    } finally {
-      inFlight.current = false;
-      setRestoring(false);
-    }
-  }
-  if (legacy)
-    return (
-      <div className="space-y-4 rounded-sm border border-amber-200 bg-amber-50 p-5" role="status">
-        <h2 className="font-semibold text-amber-950">Restore your earlier answers</h2>
-        <p className="text-sm text-stone-700">
-          This browser has answers from an earlier version. Restore them to the server before continuing. Earlier
-          question times cannot be reconstructed reliably.
-        </p>
-        {error && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <button className="primary-button" disabled={restoring} onClick={() => void restore()} type="button">
-            {restoring ? "Restoring answers…" : "Restore answers"}
-          </button>
-          <button
-            className="secondary-button"
-            disabled={restoring}
-            onClick={() => {
-              if (!window.confirm("Discard the earlier answers saved in this browser and continue from the server?")) return;
-              clearLegacyAnswers(attempt.id);
-              window.location.reload();
-            }}
-            type="button"
-          >
-            Discard earlier answers and continue
-          </button>
-        </div>
-      </div>
-    );
-  const finalQuestion = attempt.questionIndex === attempt.questionCount - 1;
   return (
     <form className="space-y-5" onSubmit={(event) => void send(event)}>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-stone-600">
-          Question {attempt.questionIndex + 1} of {attempt.questionCount} · {mcqQuestionMarks(attempt.question)} marks ·{" "}
-          {attempt.studentName}
+          Question {index + 1} of {attempt.questionCount} · {mcqQuestionMarks(question)} marks · {attempt.studentName}
         </span>
         <span className="text-xs text-stone-500">Attempt {attempt.attemptNumber}</span>
       </div>
@@ -445,60 +323,60 @@ function McqQuestions({
         aria-label="Answered questions"
         className="h-2 w-full accent-emerald-700"
         max={attempt.questionCount}
-        value={attempt.questionIndex}
+        value={draft.answers.length}
       />
       <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-sm bg-[#fffaf0] p-3 text-sm text-stone-600">
         <span className="inline-flex items-center gap-2">
           <Clock3 className="h-4 w-4" />
           Total: {mcqDuration(Math.max(0, now - Date.parse(attempt.startedAt)))}
         </span>
-        <span>This question: {mcqDuration(Math.max(0, now - Date.parse(attempt.questionStartedAt)))}</span>
+        <span>This question: {mcqDuration(Math.max(0, now - draft.questionStartedAt))}</span>
       </div>
-      <fieldset className="space-y-3" disabled={isLoading || Boolean(error)}>
-        <legend className="mb-4 whitespace-pre-wrap break-words text-lg font-semibold">
-          {attempt.question.question}
-        </legend>
-        {attempt.question.options.map((option, index) => (
-          <label
-            className={`flex cursor-pointer items-start gap-3 rounded-sm border p-4 text-sm ${answer === index ? "border-amber-400 bg-amber-50" : "border-[#eadfca] hover:bg-[#fffdfa]"}`}
-            key={index}
-          >
-            <input
-              checked={answer === index}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-700"
-              name="answer"
-              onChange={() => setAnswer(index)}
-              required
-              type="radio"
-              value={index}
-            />
-            <span className="whitespace-pre-wrap break-words">
-              {String.fromCharCode(65 + index)}. {option}
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      {!ready && (
+        <fieldset className="space-y-3" disabled={isLoading}>
+          <legend className="mb-4 whitespace-pre-wrap break-words text-lg font-semibold">{question.question}</legend>
+          {question.options.map((option, i) => (
+            <label
+              className={`flex cursor-pointer items-start gap-3 rounded-sm border p-4 text-sm ${answer === i ? "border-amber-400 bg-amber-50" : "border-[#eadfca] hover:bg-[#fffdfa]"}`}
+              key={i}
+            >
+              <input
+                checked={answer === i}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-700"
+                name="answer"
+                onChange={() => setAnswer(i)}
+                type="radio"
+              />
+              <span className="whitespace-pre-wrap break-words">
+                {String.fromCharCode(65 + i)}. {option}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {error && (
-        <div className="rounded-sm bg-red-50 p-3 text-sm text-red-700" role="alert">
-          {error} Your selected answer is still here; retry to continue. If another tab changed this attempt, reload to
-          see the saved progress.{" "}
-          <button className="underline" onClick={() => window.location.reload()} type="button">
-            Reload
-          </button>
-        </div>
+        <p className="rounded-sm bg-red-50 p-3 text-sm text-red-700" role="alert">
+          {error} Your answers are saved in this browser; please retry.
+        </p>
       )}
       {isLoading && (
         <p className="flex items-center gap-2 text-sm text-amber-800" role="status">
-          <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          {finalQuestion ? "Submitting your examination…" : "Saving your answer and loading the next question…"}
+          <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+          Submitting your examination…
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-stone-500">
-          Each answer is saved on the server. Answers cannot be changed after continuing.
+          Answers are stored in this browser until submission. Earlier answers cannot be changed after continuing.
         </p>
-        <button className="primary-button" disabled={answer === null || isLoading} type="submit">
-          {isLoading ? "Saving…" : finalQuestion ? "Submit examination" : "Next question"}
+        <button className="primary-button" disabled={(!ready && answer === null) || isLoading} type="submit">
+          {isLoading
+            ? "Submitting…"
+            : ready
+              ? "Retry submission"
+              : index === attempt.questionCount - 1
+                ? "Submit examination"
+                : "Next question"}
         </button>
       </div>
     </form>

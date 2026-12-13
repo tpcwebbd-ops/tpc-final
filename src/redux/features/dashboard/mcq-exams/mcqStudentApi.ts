@@ -20,6 +20,31 @@ const studentApi = apiSlice.injectEndpoints({
         url: url(key),
         params: key.batchCode ? { batch: key.batchCode } : undefined,
         cache: "no-store",
+        responseHandler: async (response: Response) => {
+          const length = Number(response.headers.get("Content-Length"));
+          if (!response.body || !length) return response.json();
+          const reader = response.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let received = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            received += value.length;
+            window.dispatchEvent(
+              new CustomEvent("mcq-download-progress", {
+                detail: Math.min(100, Math.round((received / length) * 100)),
+              }),
+            );
+          }
+          const bytes = new Uint8Array(received);
+          let offset = 0;
+          for (const chunk of chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.length;
+          }
+          return JSON.parse(new TextDecoder().decode(bytes));
+        },
       }),
       // The session is private and can change in another tab; don't reuse it after leaving the page.
       keepUnusedDataFor: 0,

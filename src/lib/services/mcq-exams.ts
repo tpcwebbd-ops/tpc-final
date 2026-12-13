@@ -57,17 +57,45 @@ const accountId = (examId: string, mobile: string, batchId: string | null = null
 function shareAliasBase(exam: McqExamDocument): string {
   const monthly = exam.kind === "monthly";
   const numbers: Record<string, string> = {
-    zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7",
-    eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12", thirteen: "13", fourteen: "14",
-    fifteen: "15", sixteen: "16", seventeen: "17", eighteen: "18", nineteen: "19", twenty: "20",
+    zero: "0",
+    one: "1",
+    two: "2",
+    three: "3",
+    four: "4",
+    five: "5",
+    six: "6",
+    seven: "7",
+    eight: "8",
+    nine: "9",
+    ten: "10",
+    eleven: "11",
+    twelve: "12",
+    thirteen: "13",
+    fourteen: "14",
+    fifteen: "15",
+    sixteen: "16",
+    seventeen: "17",
+    eighteen: "18",
+    nineteen: "19",
+    twenty: "20",
   };
-  const words = exam.title.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  const words = exam.title
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   if (monthly && words[0] === "monthly" && words[1] === "test") words.splice(0, 2);
   else if (!monthly && words[0] === "practice" && words[1] === "quiz") words.splice(0, 2);
   else if (words[0] === (monthly ? "mt" : "pq")) words.shift();
-  const suffix = words.map((word) => numbers[word] ?? (word === "class" ? "c" : word)).join("-")
-    .slice(0, 60).replace(/-+$/, "") || (monthly ? "test" : "quiz");
+  const suffix =
+    words
+      .map((word) => numbers[word] ?? (word === "class" ? "c" : word))
+      .join("-")
+      .slice(0, 60)
+      .replace(/-+$/, "") || (monthly ? "test" : "quiz");
   return `${monthly ? "mt" : "pq"}-${suffix}`;
 }
 
@@ -210,6 +238,7 @@ function studentState(attempt: McqAttemptDocument): McqStudentState {
       totalMarks: mcqTotalMarks(attempt.questions),
       questionIndex: attempt.answeredCount,
       question: { id, question, options, marks: mcqQuestionMarks(currentQuestion) },
+      questions: attempt.questions.map(({ id, question, options, marks }) => ({ id, question, options, marks })),
       savedAnswers: attempt.answers,
       startedAt: attempt.startedAt,
       questionStartedAt: attempt.questionStartedAt,
@@ -319,11 +348,19 @@ export async function listMcqExams(page: number, batchId?: string, kind?: McqExa
       .toArray(),
     mcqExamsCollection().countDocuments(filter),
   ]);
-  const exams = await Promise.all(foundExams.map(async (exam) => ensureShareAlias(await ensureShortCode(exam, "exam"))));
+  const exams = await Promise.all(
+    foundExams.map(async (exam) => ensureShareAlias(await ensureShortCode(exam, "exam"))),
+  );
   const ids = exams.map((exam) => exam.id);
   const counts = await mcqAttemptsCollection()
     .aggregate<{ _id: string; participants: number; completedAttempts: number }>([
-      { $match: { examId: { $in: ids }, status: "submitted", ...(batchId ? { batchId: batchId === UNASSIGNED_MCQ_BATCH ? null : batchId } : {}) } },
+      {
+        $match: {
+          examId: { $in: ids },
+          status: "submitted",
+          ...(batchId ? { batchId: batchId === UNASSIGNED_MCQ_BATCH ? null : batchId } : {}),
+        },
+      },
       { $group: { _id: { examId: "$examId", mobile: "$mobile" }, count: { $sum: 1 } } },
       { $group: { _id: "$_id.examId", participants: { $sum: 1 }, completedAttempts: { $sum: "$count" } } },
     ])
@@ -363,7 +400,9 @@ export async function mcqQuizOptions(): Promise<McqQuizOption[]> {
     )
     .sort({ createdAt: -1 })
     .toArray();
-  const exams = await Promise.all(foundExams.map(async (exam) => ensureShareAlias(await ensureShortCode(exam, "exam"))));
+  const exams = await Promise.all(
+    foundExams.map(async (exam) => ensureShareAlias(await ensureShortCode(exam, "exam"))),
+  );
   return exams.map((exam) => ({
     id: exam.id,
     title: exam.title,
@@ -491,7 +530,11 @@ export async function listMcqBatches(page: number, sort?: McqNameSort): Promise<
     ? await mcqAttemptsCollection()
         .aggregate<{ _id: string; name: string; average: number }>([
           { $match: { status: "submitted", batchId: { $in: ids } } },
-          { $addFields: { total: { $sum: { $map: { input: "$questions", as: "q", in: { $ifNull: ["$$q.marks", 1] } } } } } },
+          {
+            $addFields: {
+              total: { $sum: { $map: { input: "$questions", as: "q", in: { $ifNull: ["$$q.marks", 1] } } } },
+            },
+          },
           { $match: { total: { $gt: 0 } } },
           { $sort: { submittedAt: -1, _id: -1 } },
           {
@@ -628,7 +671,12 @@ export async function mcqDashboardSummary(): Promise<McqDashboardSummary> {
           },
         },
         { $match: { totalMarks: { $gt: 0 } } },
-        { $group: { _id: { batchId: "$batchId", mobile: "$mobile" }, average: { $avg: { $multiply: [{ $divide: ["$score", "$totalMarks"] }, 100] } } } },
+        {
+          $group: {
+            _id: { batchId: "$batchId", mobile: "$mobile" },
+            average: { $avg: { $multiply: [{ $divide: ["$score", "$totalMarks"] }, 100] } },
+          },
+        },
         { $group: { _id: "$_id.batchId", average: { $avg: "$average" }, students: { $sum: 1 } } },
         { $sort: { average: -1, students: -1, _id: 1 } },
         { $limit: 5 },
@@ -709,7 +757,11 @@ async function batchForExam(exam: McqExamDocument, batchCode?: string | null) {
   return batch;
 }
 
-export async function publicMcqExam(slug: string, tokenHash: string, batchCode?: string | null): Promise<McqPublicExam> {
+export async function publicMcqExam(
+  slug: string,
+  tokenHash: string,
+  batchCode?: string | null,
+): Promise<McqPublicExam> {
   const exam = await examBySlug(slug);
   const batch = await batchForExam(exam, batchCode);
   const latest = await mcqAttemptsCollection()
@@ -720,6 +772,9 @@ export async function publicMcqExam(slug: string, tokenHash: string, batchCode?:
   return {
     batchId: batch?.id ?? null,
     batchTitle: batch?.title ?? null,
+    questions: (latest[0]?.status === "in-progress" ? latest[0].questions : exam.questions).map(
+      ({ id, question, options, marks }) => ({ id, question, options, marks }),
+    ),
     title: exam.title,
     questionCount: exam.questions.length,
     totalMarks: mcqTotalMarks(exam.questions),
@@ -729,12 +784,18 @@ export async function publicMcqExam(slug: string, tokenHash: string, batchCode?:
   };
 }
 
-export async function startMcqExam(slug: string, tokenHash: string, value: unknown, batchCode?: string | null): Promise<McqStudentState> {
+export async function startMcqExam(
+  slug: string,
+  tokenHash: string,
+  value: unknown,
+  batchCode?: string | null,
+): Promise<McqStudentState> {
   const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const studentName = typeof body.name === "string" ? body.name.trim() : "";
   const mobile = normalizeMcqMobile(body.mobile);
   const id = typeof body.attemptId === "string" ? body.attemptId : "";
-  const recoveryKey = typeof body.recoveryKey === "string" && /^[a-f0-9]{32}$/.test(body.recoveryKey) ? body.recoveryKey : undefined;
+  const recoveryKey =
+    typeof body.recoveryKey === "string" && /^[a-f0-9]{32}$/.test(body.recoveryKey) ? body.recoveryKey : undefined;
   if (!studentName || studentName.length > 120 || !mobile || !/^[a-f0-9-]{36}$/i.test(id))
     throw new McqExamError(400, "Enter your name (up to 120 characters) and a valid mobile number.");
   const exam = await examBySlug(slug);
@@ -744,7 +805,12 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
   // A repeated registration request returns the same attempt without consuming another slot.
   const previous = await mcqAttemptsCollection().findOne({ _id: id });
   if (previous) {
-    if (previous.examId !== exam.id || previous.tokenHash !== tokenHash || previous.mobile !== mobile || (previous.batchId ?? null) !== batchId)
+    if (
+      previous.examId !== exam.id ||
+      previous.tokenHash !== tokenHash ||
+      previous.mobile !== mobile ||
+      (previous.batchId ?? null) !== batchId
+    )
       throw new McqExamError(409, "Please reload the examination and try again.");
     return studentState(previous);
   }
@@ -808,7 +874,11 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
   // The batch may have been closed while this student was reserving a slot.
   const currentExam = await mcqExamsCollection().findOne({ _id: exam.id, deleting: { $ne: true } });
   if (!currentExam) await ensureRegistrationExamExists(exam.id);
-  if (currentExam && (mcqExamStatus(currentExam.status) !== "running" || (batchId && !(currentExam.batchIds ?? (currentExam.batchId ? [currentExam.batchId] : [])).includes(batchId)))) {
+  if (
+    currentExam &&
+    (mcqExamStatus(currentExam.status) !== "running" ||
+      (batchId && !(currentExam.batchIds ?? (currentExam.batchId ? [currentExam.batchId] : [])).includes(batchId)))
+  ) {
     await mcqAccountsCollection().updateOne(
       { _id, activeAttemptId: id },
       { $inc: { used: -1 }, $set: { activeAttemptId: null, reservationAt: null } },
@@ -857,7 +927,12 @@ export async function startMcqExam(slug: string, tokenHash: string, value: unkno
   return studentState(attempt);
 }
 
-export async function answerMcqQuestion(slug: string, tokenHash: string, value: unknown, batchCode?: string | null): Promise<McqStudentState> {
+export async function answerMcqQuestion(
+  slug: string,
+  tokenHash: string,
+  value: unknown,
+  batchCode?: string | null,
+): Promise<McqStudentState> {
   const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const exam = await examBySlug(slug);
   const batch = await batchForExam(exam, batchCode);
@@ -925,9 +1000,83 @@ export async function answerMcqQuestion(slug: string, tokenHash: string, value: 
   return studentState(saved);
 }
 
+export async function submitMcqExam(
+  slug: string,
+  tokenHash: string,
+  value: unknown,
+  batchCode?: string | null,
+): Promise<McqStudentState> {
+  const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const exam = await examBySlug(slug);
+  const batch = await batchForExam(exam, batchCode);
+  const filter = {
+    _id: typeof body.attemptId === "string" ? body.attemptId : "",
+    examId: exam.id,
+    tokenHash,
+    batchId: batch?.id ?? null,
+  };
+  const attempt = await mcqAttemptsCollection().findOne(filter);
+  if (!attempt) throw new McqExamError(404, "Your examination session was not found. Reload the page.");
+  const answers = body.answers;
+  const times = body.questionTimesMs;
+  if (
+    !Array.isArray(answers) ||
+    answers.length !== attempt.questions.length ||
+    answers.some(
+      (answer, index) => !Number.isInteger(answer) || answer < 0 || answer >= attempt.questions[index].options.length,
+    ) ||
+    !Array.isArray(times) ||
+    times.length !== answers.length ||
+    times.some((time) => typeof time !== "number" || !Number.isFinite(time) || time < 0 || time > 31_536_000_000)
+  )
+    throw new McqExamError(400, "Provide a valid answer and time for every question.");
+  if (attempt.answers.some((answer, index) => answers[index] !== answer))
+    throw new McqExamError(409, "Previously saved answers do not match. Reload to continue.");
+  if (attempt.status === "submitted") {
+    if (attempt.answers.every((answer, index) => answers[index] === answer)) return studentState(attempt);
+    throw new McqExamError(409, "This examination has already been submitted.");
+  }
+  const now = new Date().toISOString();
+  const questionTimesMs = [...attempt.questionTimesMs, ...times.slice(attempt.answeredCount).map(Math.round)];
+  const score =
+    Math.round(
+      attempt.questions.reduce(
+        (sum, question, index) =>
+          sum + (answers[index] === question.correctOptionIndex ? mcqQuestionMarks(question) : 0),
+        0,
+      ) * 100,
+    ) / 100;
+  const saved = await mcqAttemptsCollection().findOneAndUpdate(
+    { ...filter, status: "in-progress", answeredCount: attempt.answeredCount },
+    {
+      $set: {
+        answers,
+        questionTimesMs,
+        answeredCount: answers.length,
+        score,
+        totalTimeMs: Math.max(0, Date.parse(now) - Date.parse(attempt.startedAt)),
+        timingUnverified: true,
+        status: "submitted" as const,
+        submittedAt: now,
+      },
+    },
+    { returnDocument: "after" },
+  );
+  if (saved) return studentState(saved);
+  const current = await mcqAttemptsCollection().findOne(filter);
+  if (current?.status === "submitted" && current.answers.every((answer, index) => answers[index] === answer))
+    return studentState(current);
+  throw new McqExamError(409, "This attempt changed in another tab. Reload to continue.");
+}
+
 // A high-entropy recovery code transfers the attempt to the current guest session.
-export async function recoverMcqAttempt(slug: string, tokenHash: string, value: unknown, batchCode?: string | null): Promise<McqStudentState> {
-  const body = value && typeof value === "object" ? value as Record<string, unknown> : {};
+export async function recoverMcqAttempt(
+  slug: string,
+  tokenHash: string,
+  value: unknown,
+  batchCode?: string | null,
+): Promise<McqStudentState> {
+  const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const code = typeof body.code === "string" ? body.code.trim().toLowerCase() : "";
   const match = /^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.([a-f0-9]{32})$/.exec(code);
   if (!match) throw new McqExamError(400, "Enter a valid recovery code.");
