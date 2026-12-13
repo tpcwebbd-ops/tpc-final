@@ -17,7 +17,7 @@ import { contentText, homePadding, homeSections, type ContentNode, type HomeData
 import styles from "./home.module.css";
 import ScrollAnimations from "./ScrollAnimations";
 
-const whatsapp = "https://wa.me/8801786558855";
+const whatsapp = "https://wa.me/880178655855";
 type EntranceAnimation = "fade-left" | "fade-right" | "zoom-in";
 
 function actionHref(text: string): string {

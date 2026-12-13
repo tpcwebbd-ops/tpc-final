@@ -1,0 +1,3 @@
+# Homepage deployment notes
+
+The existing Next.js application and its current environment configuration remain authoritative. Run the production build and validate the deployment in a staging environment before release. The homepage demo registration is a disabled preview; connect and security-review a real registration backend before enabling it. Confirm policy links, social channels, testimonials and legal copy with the site owner. Do not deploy publicly without explicit authorization. Existing application deployment, database, authentication, monitoring and backups were not changed or audited in this homepage-only task.

@@ -80,19 +80,19 @@ export default function RootLayout({
         <ReduxProvider>
           <ConfirmDeleteProvider>
             {/* Avoid a short containing block that prevents the menu from sticking during page scroll. */}
-            <div className="contents print:hidden">
+            <div className="contents print:hidden tpc-legacy-header">
               <TopBanner />
               <Menu />
             </div>
             <PublicMobileNavigationSpacing>
               <>
                 {children}
-                <div className="print:hidden">
+                <div className="print:hidden tpc-legacy-footer">
                   <Footer />
                 </div>
               </>
             </PublicMobileNavigationSpacing>
-            <div className="print:hidden">
+            <div className="print:hidden tpc-legacy-floating">
               <WhatsAppButton />
               <MobileNavigation />
             </div>

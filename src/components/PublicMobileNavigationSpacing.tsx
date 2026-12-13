@@ -36,7 +36,7 @@ export function PublicMobileNavigationSpacing({ children }: Readonly<{ children:
   }, []);
 
   return (
-    <div className={mobileNavigationVisible && !isDashboardRoute ? "mb-25 print:mb-0 md:mb-0" : undefined}>
+    <div className={mobileNavigationVisible && !isDashboardRoute && pathname !== "/" ? "mb-25 print:mb-0 md:mb-0" : undefined}>
       {children}
     </div>
   );
