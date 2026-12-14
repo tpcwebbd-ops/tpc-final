@@ -30,7 +30,7 @@ function matches(row, filter) {
       if ("$exists" in expected) return (value !== undefined) === expected.$exists;
       if ("$regex" in expected) return new RegExp(expected.$regex, expected.$options ?? "").test(value ?? "");
       if ("$ne" in expected) return value !== expected.$ne;
-      if ("$in" in expected) return expected.$in.includes(value);
+      if ("$in" in expected) return Array.isArray(value) ? value.some((item) => expected.$in.includes(item)) : expected.$in.includes(value);
       if ("$gt" in expected) return value > expected.$gt;
       if ("$gte" in expected && !(value >= expected.$gte)) return false;
       if ("$lt" in expected && !(value < expected.$lt)) return false;
@@ -438,6 +438,36 @@ async function finish(exam, token, registration = register(), batchCode) {
     } finally {
       attempts.rows = snapshot;
     }
+  });
+  await check("public student batches use participation and preserve batch context for assigned quizzes", async () => {
+    const first = await service.saveMcqBatch({ title: "Student Batch A" });
+    const second = await service.saveMcqBatch({ title: "Student Batch B" });
+    const shared = await service.saveMcqExam({ ...input(1), title: "Shared assessment" });
+    const additional = await service.saveMcqExam({ ...input(1), title: "Additional assessment" });
+    const privateQuiz = await service.saveMcqExam({ ...input(1), title: "Other batch assessment" });
+    await service.assignMcqExam(shared.id, first.id, "add");
+    await service.assignMcqExam(shared.id, second.id, "add");
+    await service.assignMcqExam(additional.id, first.id, "add");
+    await service.assignMcqExam(privateQuiz.id, second.id, "add");
+    const options = await service.mcqBatchOptions();
+    const firstCode = options.find((item) => item.id === first.id).shortCode;
+    await finish(shared, "public-batch-student", register("01987654321", "Batch Student"), firstCode);
+    const firstResult = await service.getMcqStudentBatches("01987654321");
+    assert.deepEqual(firstResult.map((item) => item.id), [first.id]);
+    assert.deepEqual(firstResult[0].quizzes.map((quiz) => quiz.id).sort(), [shared.id, additional.id].sort());
+    assert.equal(firstResult[0].quizzes.find((quiz) => quiz.id === shared.id).participation, "completed");
+    assert.equal(firstResult[0].quizzes.find((quiz) => quiz.id === additional.id).participation, "not-started");
+    assert.ok(firstResult[0].quizzes.every((quiz) => quiz.url.endsWith(`?batch=${firstCode}`)));
+    assert.ok(firstResult[0].quizzes.every((quiz) => !Object.hasOwn(quiz, "questions")));
+    await service.startMcqExam(additional.slug, "public-batch-progress", register("01987654321", "Batch Student"), firstCode);
+    assert.equal((await service.getMcqStudentBatches("01987654321"))[0].quizzes.find((quiz) => quiz.id === additional.id).participation, "in-progress");
+    const secondCode = options.find((item) => item.id === second.id).shortCode;
+    await finish(shared, "public-batch-student-2", register("01987654321", "Batch Student"), secondCode);
+    const both = await service.getMcqStudentBatches("01987654321");
+    assert.deepEqual(both.map((item) => item.id), [first.id, second.id]);
+    assert.equal(both[1].quizzes.find((quiz) => quiz.id === privateQuiz.id).participation, "not-started");
+    assert.ok(both[1].quizzes.some((quiz) => quiz.id === privateQuiz.id && quiz.url.endsWith(`?batch=${secondCode}`)));
+    assert.deepEqual(await service.getMcqStudentBatches("01999999999"), []);
   });
   await check("student PDF contains every result over multiple pages", async () => {
     const drawn = [];

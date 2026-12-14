@@ -98,6 +98,11 @@ export type McqStudentSummary = { mobile: string; name: string; completedAttempt
 export type McqStudentsPage = { items: McqStudentSummary[]; total: number; page: number };
 export type McqStudentResult = McqAttemptSummary & { kind: McqExamKind };
 export type McqStudentReport = { mobile: string; name: string; results: McqStudentResult[] };
+export type McqPublicStudentBatch = {
+  id: string;
+  title: string;
+  quizzes: { id: string; title: string; kind: McqExamKind; status: McqExamStatus; participation: "completed" | "in-progress" | "not-started"; url: string }[];
+};
 export type McqResultsPage = { items: McqAttemptSummary[]; total: number; participants: number; page: number };
 export type McqBatchOption = { id: string; title: string; shortCode?: string };
 export type McqBatch = McqBatchOption & { createdAt: string; updatedAt: string };

@@ -22,6 +22,7 @@ import WhatsAppButton from "@/components/whatsapp/WhatsAppButton";
 import { getSeoSettings } from "@/lib/services/seo-settings";
 import { ReduxProvider } from "@/redux/app/provider";
 import "./globals.css";
+import SEOSection from "./SEOSection";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -73,6 +74,9 @@ export default function RootLayout({
       data-scroll-behavior="smooth"
     >
       <body className="min-h-full flex flex-col">
+        <div className="hidden">
+          <SEOSection />
+        </div>
         <div className="print:hidden">
           <ScrollTransition />
           <GlobalToast />

@@ -9,7 +9,7 @@
 "use client";
 
 import { Clock3, LoaderCircle } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { mcqDuration, mcqQuestionMarks, type McqActiveAttempt, type McqStudentState } from "@/lib/dashboard/mcq-exams";
 import { useGetPublicMcqQuery, useUpdatePublicMcqMutation } from "@/redux/features/dashboard/mcq-exams/mcqStudentApi";
@@ -20,6 +20,11 @@ import McqResultView from "./McqResultView";
 type ExamKey = { slug: string; batchCode?: string };
 const draftKey = (id: string) => `mcq-attempt:${id}`;
 type Draft = { answers: number[]; times: number[]; questionStartedAt: number };
+const subscribeToPrefill = () => () => {};
+const noPrefill = () => null;
+function readPrefill() {
+  try { return sessionStorage.getItem("mcq-result-prefill"); } catch { return null; }
+}
 
 export default function McqStudentExam({ slug, batchCode }: ExamKey) {
   const key = { slug, batchCode };
@@ -27,6 +32,13 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
   const [state, setState] = useState<McqStudentState | null | undefined>();
   const [registerAgain, setRegisterAgain] = useState(false);
   const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
+  const storedPrefill = useSyncExternalStore(subscribeToPrefill, readPrefill, noPrefill);
+  let prefill: { path: string; name: string; mobile: string } | null = null;
+  try {
+    const value = storedPrefill ? JSON.parse(storedPrefill) : null;
+    const path = `/mcq/${encodeURIComponent(slug)}?batch=${encodeURIComponent(batchCode ?? "")}`;
+    if (value && value.path === path && typeof value.name === "string" && typeof value.mobile === "string") prefill = value;
+  } catch { /* Ignore malformed browser storage. */ }
   useEffect(() => {
     const progress = (event: Event) => setDownloadPercent((event as CustomEvent<number>).detail);
     window.addEventListener("mcq-download-progress", progress);
@@ -77,10 +89,11 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
                   </p>
                 </header>
                 <McqRegistration
+                  key={prefill?.path ?? "registration"}
                   examKey={key}
                   allowStart={exam.status === "running"}
-                  initialMobile={result?.mobile}
-                  initialName={result?.studentName}
+                  initialMobile={result?.mobile ?? prefill?.mobile}
+                  initialName={result?.studentName ?? prefill?.name}
                   onStarted={(next) => {
                     setState(next);
                     setRegisterAgain(false);

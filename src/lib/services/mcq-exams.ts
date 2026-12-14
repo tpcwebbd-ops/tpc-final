@@ -30,6 +30,7 @@ import {
   type McqExamSummary,
   type McqNameSort,
   type McqPublicExam,
+  type McqPublicStudentBatch,
   type McqQuestionBankPage,
   type McqQuizOption,
   type McqResult,
@@ -1227,6 +1228,41 @@ export async function getMcqStudentReport(mobile: string): Promise<McqStudentRep
       kind: exams.find((exam) => exam.id === attempt.examId)?.kind ?? "practice",
     })),
   };
+}
+
+/** A batch is associated with a student only through their own recorded attempts. */
+export async function getMcqStudentBatches(mobile: string): Promise<McqPublicStudentBatch[]> {
+  const normalized = normalizeMcqMobile(mobile);
+  if (!normalized || normalized !== mobile) throw new McqExamError(400, "Provide a valid student mobile number.");
+  const attempts = await mcqAttemptsCollection().find({ mobile: normalized }).toArray();
+  const batchIds = [...new Set(attempts.flatMap((attempt) => attempt.batchId ? [attempt.batchId] : []))];
+  if (!batchIds.length) return [];
+  const batches = await mcqBatchesCollection().find({ _id: { $in: batchIds } }).toArray();
+  const coded = await Promise.all(batches.map((batch) => ensureShortCode(batch, "batch")));
+  const exams = await mcqExamsCollection().find({
+    deleting: { $ne: true },
+    status: { $ne: "draft" },
+    $or: [{ batchIds: { $in: batchIds } }, { batchId: { $in: batchIds } }],
+  }).toArray();
+  const completed = new Set(attempts.filter((attempt) => attempt.batchId && attempt.status === "submitted" && attempt.submittedAt)
+    .map((attempt) => JSON.stringify([attempt.batchId, attempt.examId])));
+  const started = new Set(attempts.filter((attempt) => attempt.batchId && attempt.status === "in-progress")
+    .map((attempt) => JSON.stringify([attempt.batchId, attempt.examId])));
+  return coded.map((batch) => ({
+    id: batch.id,
+    title: batch.title,
+    quizzes: exams.filter((exam) => (exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id))
+      .map((exam) => ({
+        id: exam.id,
+        title: exam.title,
+        kind: exam.kind ?? "practice",
+        status: mcqExamStatus(exam.status),
+        participation: completed.has(JSON.stringify([batch.id, exam.id])) ? "completed" as const
+          : started.has(JSON.stringify([batch.id, exam.id])) ? "in-progress" as const : "not-started" as const,
+        url: `/mcq/${encodeURIComponent(exam.slug)}?batch=${encodeURIComponent(batch.shortCode!)}`,
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" })),
+  })).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }));
 }
 
 export async function mcqExamResults(
