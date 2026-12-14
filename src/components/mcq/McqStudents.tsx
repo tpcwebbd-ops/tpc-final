@@ -27,8 +27,8 @@ export default function McqStudents() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [student, setStudent] = useState("");
-  const [sort, setSort] = useState<McqNameSort>("recent");
-  const students = useGetMcqStudentsQuery({ page, q: query || undefined, sort }, { skip: !!student });
+  const [sort, setSort] = useState<McqNameSort>("name-asc");
+  const students = useGetMcqStudentsQuery({ page, q: query || undefined, sort }, { skip: !!student, refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
   const report = useGetMcqStudentReportQuery(student, { skip: !student });
   function submit(event: FormEvent) {
     event.preventDefault();

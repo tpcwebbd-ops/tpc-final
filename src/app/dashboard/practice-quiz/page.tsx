@@ -9,6 +9,7 @@
 "use client";
 
 import { ArrowLeft, Plus } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { McqError } from "@/components/mcq/mcq-ui";
@@ -79,6 +80,7 @@ export default function McqExaminationsPage() {
       <section className="mx-auto max-w-[1500px] rounded-xm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-7">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
+            <Link href="/dashboard/practice-quiz/summary" className="mb-2 inline-flex text-sm font-semibold text-amber-800 hover:text-amber-950 hover:underline">Open the new Practice Quiz pages</Link>
             <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Practice Quiz</h1>
           </div>
           {!editing &&

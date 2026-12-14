@@ -42,11 +42,12 @@ export default function McqDashboardSummary({
   onResults: (batchId: string, quizId?: string) => void;
 }) {
   const [page, setPage] = useState(1);
-  const [columns, setColumns] = useState(2);
-  const [sort, setSort] = useState<McqNameSort>("recent");
-  const batches = useGetMcqBatchesQuery({ page, sort });
-  const options = useGetMcqQuizOptionsQuery();
-  const summary = useGetMcqSummaryQuery();
+  const [linkPages, setLinkPages] = useState({ practice: 1, monthly: 1 });
+  const [columns, setColumns] = useState(1);
+  const [sort, setSort] = useState<McqNameSort>("name-asc");
+  const batches = useGetMcqBatchesQuery({ page, sort }, { refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
+  const options = useGetMcqQuizOptionsQuery(undefined, { refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
+  const summary = useGetMcqSummaryQuery(undefined, { refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
   const [assign, assigning] = useAssignMcqExamMutation();
   const confirm = useConfirmDelete();
   const stats = summary.currentData;
@@ -172,14 +173,15 @@ export default function McqDashboardSummary({
           {options.error && <McqError error={options.error} retry={() => void options.refetch()} />}
           <div className="grid gap-3 md:grid-cols-2">
             {(["practice", "monthly"] as const).map((kind) => {
-              const assessments = (options.currentData ?? []).filter((quiz) => (quiz.kind ?? "practice") === kind);
+              const assessments = (options.currentData ?? []).filter((quiz) => (quiz.kind ?? "practice") === kind).slice().sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }));
+              const linkPage = Math.min(linkPages[kind], Math.max(1, Math.ceil(assessments.length / 25)));
               return (
                 <details key={kind} className="rounded-xm border border-[#eee2d1] bg-white p-3">
                   <summary className="cursor-pointer text-sm font-semibold text-stone-800">
                     {kind === "practice" ? "Practice quiz links" : "Monthly test links"} ({assessments.length})
                   </summary>
                   <div className="space-y-3 pt-3">
-                    {assessments.map((quiz) => (
+                    {assessments.slice((linkPage - 1) * 25, linkPage * 25).map((quiz) => (
                       <div key={quiz.id} className="rounded-xm border border-[#f0e8db] bg-[#faf7f1] p-3 text-xs">
                         <p className="break-words font-medium text-stone-800">{quiz.title}</p>
                         <AssessmentShareLink title={quiz.title} slug={quiz.slug} quizCode={quiz.shortCode} shareAlias={quiz.shareAlias} />
@@ -188,6 +190,7 @@ export default function McqDashboardSummary({
                     {!assessments.length && options.currentData && (
                       <p className="text-xs text-stone-500">No assessments available.</p>
                     )}
+                    <McqPagination page={linkPage} pageSize={25} total={assessments.length} onChange={(value) => setLinkPages((pages) => ({ ...pages, [kind]: value }))} />
                   </div>
                 </details>
               );
@@ -248,7 +251,7 @@ export default function McqDashboardSummary({
           ) : (
             <article
               key={batch.id}
-              className="@container flex min-w-0 flex-col overflow-hidden rounded-xm border border-[#eadfca] bg-white shadow-[0_12px_30px_-22px_rgba(120,53,15,.5)]"
+              className="@container flex min-w-0 flex-col overflow-hidden rounded-xm border border-[#eadfca] bg-white shadow-[0_12px_30px_-22px_rgba(120,53,15,.5)] transition hover:border-amber-400 hover:shadow-lg"
             >
               <div className="bg-gradient-to-br from-[#f4dfc7] via-[#f7e8d5] to-[#f9efdf] p-5 text-stone-900">
                 <div className="flex items-start justify-between gap-3">
@@ -378,6 +381,7 @@ function AssessmentSection({
   onResults: (batchId: string, quizId?: string) => void;
 }) {
   const [selected, setSelected] = useState("");
+  const [assessmentPage, setAssessmentPage] = useState(1);
   const relevant = quizzes.filter((q) => (q.kind ?? "practice") === kind);
   const sorted =
     sort === "recent"
@@ -389,6 +393,7 @@ function AssessmentSection({
         );
   const assigned = sorted.filter((q) => (q.batchIds ?? (q.batchId ? [q.batchId] : [])).includes(batchId));
   const available = sorted.filter((q) => !assigned.includes(q));
+  const currentPage = Math.min(assessmentPage, Math.max(1, Math.ceil(assigned.length / 25)));
   return (
     <details className="group rounded-xm border border-[#eee2d1] bg-[#fffaf3] px-3 transition open:bg-white">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
@@ -405,35 +410,23 @@ function AssessmentSection({
       </summary>
       <div className="space-y-2 border-t border-[#f0e8db] pb-3 pt-3">
         {assigned.length ? (
-          assigned.map((q) => (
-            <div key={q.id} className="rounded-xm border border-[#f0e8db] bg-[#faf7f1] p-3 text-xs">
-              <div className="flex items-start justify-between gap-2">
-                <button
-                  className="min-w-0 break-words text-left font-medium text-amber-900 hover:underline"
-                  onClick={() => onResults(batchId, q.id)}
-                  type="button"
-                >
-                  {q.title}
-                </button>
-                {manage && (
-                  <button
-                    disabled={busy}
-                    onClick={() => onChange(q.id, batchId, "remove")}
-                    className="shrink-0 text-stone-500 hover:text-red-700"
-                    type="button"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
+          assigned.slice((currentPage - 1) * 25, currentPage * 25).map((q) => (
+            <div key={q.id} className="flex min-w-0 items-center gap-3 overflow-x-auto rounded-xm border border-[#f0e8db] bg-[#faf7f1] p-3 text-xs transition hover:border-amber-300 hover:bg-amber-50/50">
+              <button className="min-w-24 flex-1 truncate text-left font-medium text-amber-900 hover:underline"
+                onClick={() => onResults(batchId, q.id)} type="button" title={q.title}>{q.title}</button>
               {showLinks && q.slug && batchCode && (
-                <AssessmentShareLink title={q.title} slug={q.slug} quizCode={q.batchLinkNumbers?.[batchId]?.toString(36).toUpperCase().padStart(3, "0") ?? q.shortCode} batchCode={batchCode} shareAlias={q.shareAlias} />
+                <AssessmentShareLink title={q.title} slug={q.slug} quizCode={q.batchLinkNumbers?.[batchId]?.toString(36).toUpperCase().padStart(3, "0") ?? q.shortCode} batchCode={batchCode} shareAlias={q.shareAlias}
+                  inline onRemove={manage ? () => onChange(q.id, batchId, "remove") : undefined} busy={busy} />
+              )}
+              {manage && !(showLinks && q.slug && batchCode) && (
+                <button disabled={busy} onClick={() => onChange(q.id, batchId, "remove")} className="shrink-0 text-stone-500 hover:text-red-700" type="button">Remove</button>
               )}
             </div>
           ))
         ) : (
           <p className="text-xs text-stone-500">No assessments assigned.</p>
         )}
+        <McqPagination page={currentPage} pageSize={25} total={assigned.length} onChange={setAssessmentPage} />
         {manage && (
           <div className="flex gap-2">
             <select
@@ -473,12 +466,18 @@ function AssessmentShareLink({
   quizCode,
   batchCode,
   shareAlias,
+  inline = false,
+  onRemove,
+  busy = false,
 }: {
   title: string;
   slug: string;
   quizCode?: string;
   batchCode?: string;
   shareAlias?: string;
+  inline?: boolean;
+  onRemove?: () => void;
+  busy?: boolean;
 }) {
   const path = mcqSharePath(slug, quizCode, batchCode, shareAlias);
   async function copy() {
@@ -490,7 +489,7 @@ function AssessmentShareLink({
     }
   }
   return (
-    <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-[#eadfca] pt-2.5">
+    <div className={inline ? "flex min-w-0 flex-[2] items-center gap-2" : "mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-[#eadfca] pt-2.5"}>
       <span className="text-stone-500">Share link</span>
       <a
         className="inline-flex min-w-0 flex-1 items-center gap-1 text-amber-800 hover:underline"
@@ -502,6 +501,7 @@ function AssessmentShareLink({
         <span className="truncate">{path}</span>
         <ExternalLink className="h-3 w-3 shrink-0" />
       </a>
+      {onRemove && <button disabled={busy} onClick={onRemove} className="shrink-0 text-stone-500 hover:text-red-700" type="button">Remove</button>}
       <button
         aria-label={`Copy share link for ${title}`}
         className="inline-flex shrink-0 items-center gap-1 rounded-xm border border-[#e7dbc7] bg-white px-2 py-1.5 font-semibold text-amber-900 transition hover:border-amber-500 hover:bg-amber-50"

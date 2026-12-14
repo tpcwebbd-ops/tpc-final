@@ -46,7 +46,7 @@ export default function McqResults({
   const [filters, setFilters] = useState<Filters>(initial);
   const [applied, setApplied] = useState<Filters>(initial);
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<McqNameSort>("recent");
+  const [sort, setSort] = useState<McqNameSort>("name-asc");
   const [selected, setSelected] = useState<{ id: string; examId: string } | null>(null);
   const confirmDelete = useConfirmDelete();
   const [remove, removeState] = useDeleteMcqResultMutation();
@@ -62,6 +62,7 @@ export default function McqResults({
       from: applied.from || undefined,
       to: applied.to || undefined,
     },
+    { refetchOnMountOrArgChange: 60, refetchOnReconnect: true },
   );
   const detail = useGetMcqResultQuery(
     { id: selected?.examId ?? "", attemptId: selected?.id ?? "" },

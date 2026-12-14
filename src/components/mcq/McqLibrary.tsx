@@ -35,8 +35,8 @@ export default function McqLibrary({
   onView: (id: string) => void;
 }) {
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<McqNameSort>("recent");
-  const query = useGetMcqExamsQuery({ page, kind, sort });
+  const [sort, setSort] = useState<McqNameSort>("name-asc");
+  const query = useGetMcqExamsQuery({ page, kind, sort }, { refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
   const [remove, removing] = useDeleteMcqExamMutation();
   const confirm = useConfirmDelete();
   const label = kind === "monthly" ? "monthly test" : "practice quiz";
@@ -88,7 +88,7 @@ export default function McqLibrary({
       {query.currentData?.items.map((item) => (
         <article
           key={item.id}
-          className="flex flex-wrap items-center gap-4 rounded-xm border border-[#eadfca] bg-white p-4 shadow-sm sm:p-5"
+          className="flex flex-wrap items-center gap-4 rounded-xm border border-[#eadfca] bg-white p-4 shadow-sm transition hover:border-amber-400 hover:shadow-md sm:p-5"
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
