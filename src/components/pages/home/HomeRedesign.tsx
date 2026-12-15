@@ -11,7 +11,6 @@
 import { useEffect } from "react";
 
 const base = "/homepage-redesign/";
-const styles = ["style.scoped.css", "brand.scoped.css", "hero.scoped.css", "deck.scoped.css", "teaching.scoped.css", "journey.scoped.css"];
 const scripts = ["content.js", "main.js", "deck.js", "teaching.js", "journey.js", "smooth.js"];
 
 export default function HomeRedesign({ markup }: { markup: string }) {
@@ -40,14 +39,6 @@ export default function HomeRedesign({ markup }: { markup: string }) {
     if (menu) chromeObserver.observe(menu);
     if (banner?.firstElementChild) chromeObserver.observe(banner.firstElementChild);
     measureChrome();
-    for (const name of styles) {
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = base + name;
-      document.head.appendChild(link);
-      elements.push(link);
-    }
-
     // The supplied design uses document-wide scripts. Load them in order after
     // hydration, and use document navigation when leaving this page so their
     // listeners and animation loops cannot leak into other application routes.
@@ -59,7 +50,11 @@ export default function HomeRedesign({ markup }: { markup: string }) {
       document.body.appendChild(script);
       elements.push(script);
     };
-    const timer = window.setTimeout(() => load(0), 0);
+    // Give the styled hero a chance to paint before initializing the rest.
+    let nextFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      nextFrame = requestAnimationFrame(() => load(0));
+    });
     const navigate = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as Element | null)?.closest("a[href]") as HTMLAnchorElement | null;
@@ -77,7 +72,8 @@ export default function HomeRedesign({ markup }: { markup: string }) {
     return () => {
       disposed = true;
       chromeObserver.disconnect();
-      window.clearTimeout(timer);
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(nextFrame);
       document.removeEventListener("click", navigate, true);
       window.removeEventListener("popstate", reloadOnHistoryNavigation);
       elements.forEach((element) => element.remove());

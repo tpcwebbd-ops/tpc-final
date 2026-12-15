@@ -19,5 +19,12 @@ export async function generateMetadata(_props: object, parent: ResolvingMetadata
 }
 
 export default function Home() {
-  return <HomeRedesign markup={markup} />;
+  return (
+    <>
+      {["style", "brand", "hero", "deck", "teaching", "journey"].map((name) => (
+        <link key={name} rel="stylesheet" href={`/homepage-redesign/${name}.scoped.css`} precedence="default" />
+      ))}
+      <HomeRedesign markup={markup} />
+    </>
+  );
 }
