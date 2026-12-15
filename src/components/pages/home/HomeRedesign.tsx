@@ -21,6 +21,25 @@ export default function HomeRedesign({ markup }: { markup: string }) {
     document.body.classList.add("front");
     document.body.id = "home";
     document.body.dataset.route = "";
+    const home = document.querySelector<HTMLElement>(".home-redesign");
+    const menu = document.querySelector<HTMLElement>("[data-site-menu]");
+    const banner = document.querySelector<HTMLElement>("[data-site-banner]");
+    const measureChrome = () => {
+      if (!home) return;
+      const menuHeight = menu?.getBoundingClientRect().height ?? 0;
+      const bannerContent = banner?.firstElementChild as HTMLElement | null;
+      const bannerHeight = bannerContent?.getBoundingClientRect().height ?? 0;
+      const bars = `${menuHeight + bannerHeight}px`;
+      const menuSize = `${menuHeight}px`;
+      if (home.style.getPropertyValue("--bars") === bars && home.style.getPropertyValue("--site-menu-height") === menuSize) return;
+      home.style.setProperty("--bars", bars);
+      home.style.setProperty("--site-menu-height", menuSize);
+      window.dispatchEvent(new Event("resize"));
+    };
+    const chromeObserver = new ResizeObserver(measureChrome);
+    if (menu) chromeObserver.observe(menu);
+    if (banner?.firstElementChild) chromeObserver.observe(banner.firstElementChild);
+    measureChrome();
     for (const name of styles) {
       const link = document.createElement("link");
       link.rel = "stylesheet";
@@ -57,6 +76,7 @@ export default function HomeRedesign({ markup }: { markup: string }) {
     window.addEventListener("popstate", reloadOnHistoryNavigation);
     return () => {
       disposed = true;
+      chromeObserver.disconnect();
       window.clearTimeout(timer);
       document.removeEventListener("click", navigate, true);
       window.removeEventListener("popstate", reloadOnHistoryNavigation);

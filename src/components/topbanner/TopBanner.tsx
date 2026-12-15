@@ -20,7 +20,7 @@ const TopBanner = async () => {
   if (!data || data.isVisible === false || data.position === "hide") return null;
   return (
     <TopBannerVisibility excludedPaths={data.excludedPaths}>
-      <div className="relative z-40">
+      <div className="relative z-40" data-site-banner>
         <TopBannerPreview data={data} />
       </div>
     </TopBannerVisibility>

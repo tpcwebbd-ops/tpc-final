@@ -10,7 +10,6 @@
     const rail = pin.querySelector('[data-select]');
     const buttons = Array.from(rail.querySelectorAll('button'));
     const panels = Array.from(pin.querySelectorAll('[data-panel]'));
-    const layout = pin.querySelector('.class-layout');
     const last = buttons.length - 1;
     const lead = .18;
     const intervals = last + 2 * lead;
@@ -56,14 +55,7 @@
       }
     }
     function measure() {
-      const bar = 0;
-      const room = document.documentElement.clientHeight - bar;
-      const free = room - pin.offsetHeight;
-      const heading = layout ? pin.offsetHeight - layout.offsetHeight : 0;
-      // Let the class heading pass the menu if the picture and copy need the space.
-      const offset = free < 16 && heading ? -heading + Math.min(22, (free + heading) / 2)
-        : Math.min(layout ? 100 : 48, Math.max(8, free * (layout ? .46 : .28)));
-      top = bar + Math.round(offset);
+      top = 110;
       pin.style.setProperty('--inset', top + 'px');
       const excess = Math.max(0, top + pin.offsetHeight - document.documentElement.clientHeight);
       // At large font sizes let the page scroll freely; direct selectors stay usable.

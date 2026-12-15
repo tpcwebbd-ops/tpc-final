@@ -108,7 +108,7 @@
   display:grid;grid-template-columns:39% 55%;gap:6%;align-items:start;--tile:100% 100%;
   --tint:#ffc9c1;--rim:#ff907e;--side:1;--angle:-4deg;
 }
-:where(.home-redesign) .j-guide {text-align:center;position:sticky;top:clamp(5.5rem,calc(24svh - 5rem),15rem)}
+:where(.home-redesign) .j-guide {text-align:center;position:sticky;top:110px}
 :where(.home-redesign) .j-guide .j-art {width:min(85%,42svh);margin:clamp(1.6rem,5svh,3rem) auto 0;aspect-ratio:1.05}
 :where(.home-redesign) .j-waypoints {
   display:flex;gap:.25rem;align-items:center;justify-content:center;
@@ -145,7 +145,7 @@
 :where(.home-redesign) .j-road .current h3 {color:var(--brand)}
 :where(.home-redesign) .j-road .current .j-step {box-shadow:0 4px 0 #ffc1ab,var(--j-depth)}
 .home-redesign .faq {padding-block:clamp(3rem,7vw,6rem)}
-.home-redesign .faq>div:first-child {position:sticky;top:7.5rem}
+.home-redesign .faq>div:first-child {position:sticky;top:110px}
 .home-redesign #faq-list {perspective:1000px}
 .home-redesign #faq-list details {transform-origin:left center}
 .home-redesign #faq-list details[open] {padding-inline:1rem;background:#fff1eb;border-radius:1.1rem;border-color:transparent}

@@ -1,12 +1,12 @@
 @font-face{
  font-family:Nunito;src:url(assets/fonts/Nunito_700Bold.woff) format("woff");font-weight:700;font-display:swap
 }
-:where(.home-redesign) .intro.spotlight-home{padding-top:0;background:linear-gradient(0deg,#fffbf9,#ffefe8 20%)}
+:where(.home-redesign) .intro.spotlight-home{padding-block:0;background:linear-gradient(0deg,#fffbf9,#ffefe8 20%)}
 :where(.home-redesign) .spotlight{
  /* Scale the artwork and type with the available height as well as width.
     Keep the frame free to grow at high zoom or in very short windows. */
  --view:100vh;
- --room:calc(var(--view) - var(--bars, 6.4rem));
+ --room:calc(var(--view) - 110px);
  --unit:min(1vw, 1rem, var(--room) / 56);
  --red:#e30a13;--brown:#482012;--tint:#ffdfd0;
  --spot-face:Nunito,DM,Bangla,sans-serif;--bn:Bangla,DM,sans-serif;
@@ -14,7 +14,7 @@
  --cream:linear-gradient(168deg,#fffdfbb8,#fff9f5db);
  --lift:0 4px 8px #ac311218,0 1px 3px #b53a1610,inset 0 1px 2px #fff;
  --ease:cubic-bezier(.18,.76,.28,1);
- position:relative;isolation:isolate;overflow:clip;touch-action:pan-y pinch-zoom;
+ position:relative;isolation:isolate;overflow:clip;touch-action:pan-y pinch-zoom;height:var(--room);
  background-color:var(--tint);transition:background-color .58s ease;color:var(--brown);
  background-image:linear-gradient(100deg,#fff5ec 0%,#fff4eeef 17%,#fff5f053 52%,transparent 66%);
 }
@@ -26,7 +26,7 @@
 :where(.home-redesign) .spotlight[data-course-id=writing]{--tint:#dce8ff}
 :where(.home-redesign) .spot-frame{
  position:relative;display:grid;grid-template-columns:52% minmax(0,1fr);
- max-width:105rem;margin:auto;min-height:var(--room);align-content:space-evenly;
+ max-width:105rem;margin:auto;height:100%;align-content:space-evenly;
  padding-block:max(.86rem,calc(1.68 * var(--unit))) max(1rem,calc(2.4 * var(--unit)));
  padding-inline-start:max(4.4%,calc((100% - var(--max))/2));
 }

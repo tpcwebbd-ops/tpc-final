@@ -211,6 +211,7 @@ export default function MenuOneQuery({ data, pending }: { data: MenuData; pendin
   const buttonSpacing = buttonSpacingStyle(data.button);
   return (
     <header
+      data-site-menu
       className="z-50 border-b border-stone-200 py-3 shadow-sm backdrop-blur"
       style={
         {

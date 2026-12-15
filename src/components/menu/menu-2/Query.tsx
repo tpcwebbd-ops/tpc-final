@@ -47,6 +47,7 @@ export default function MenuTwoQuery({ data, pending }: { data: MenuData; pendin
   const position = data.position === "scroll" ? "relative" : data.position;
   return (
     <header
+      data-site-menu
       className="relative z-50 border-b border-[#dce3ed]"
       onMouseLeave={() => setOpenItemId(null)}
       style={

@@ -54,12 +54,7 @@
     if (!frameId) frameId = requestAnimationFrame(draw);
   }
   function measure() {
-    const available = document.documentElement.clientHeight - 0;
-    const spare = available - pin.offsetHeight;
-    const lead = pin.offsetHeight - body.offsetHeight;
-    // Let the heading scroll away on short screens. Only the cards need to pin.
-    const inset = spare >= 18 ? Math.min(82, spare * .47) : Math.min(12, (available - body.offsetHeight) / 2) - lead;
-    pinTop = 0 + Math.round(inset);
+    pinTop = 110;
     step = Math.max(1, (track.offsetHeight - pin.offsetHeight) / steps);
     pin.style.setProperty('--pin', pinTop + 'px');
     queueDraw();

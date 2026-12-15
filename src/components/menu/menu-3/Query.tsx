@@ -59,6 +59,7 @@ export default function MenuThreeQuery({ data, pending }: { data: MenuData; pend
 
   return (
     <header
+      data-site-menu
       className="relative z-50 border-b border-[#dce3ed] px-4 md:px-6"
       onMouseLeave={() => setOpenItemId(null)}
       style={
