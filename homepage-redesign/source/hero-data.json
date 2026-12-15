@@ -1,0 +1,50 @@
+{
+  "kids": {
+    "category": "Kids Course",
+    "lines": ["Kids Spoken", "English – Level 1"],
+    "description": "ছবি দেখে গল্প বলা আর জোড়ায় কথোপকথনের মাধ্যমে শিশুরা শিখবে কীভাবে আত্মবিশ্বাসের সঙ্গে ইংরেজিতে কথা বলতে হয়।",
+    "skills": [
+      ["book","600–800|Words"], ["bubbles","150+|Phrases"], ["layers","Grammar"], ["mic","Pronunciation"], ["read","Reading"], ["talk","Conversation"], ["present","Presentation|Skills"]
+    ]
+  },
+  "math": {
+    "category": "Kids Course",
+    "lines": ["Kids", "Mathematics"],
+    "description": "খেলা ও বাস্তব উদাহরণ দিয়ে শিশুরা সংখ্যা চিনবে, মনে মনে হিসাব করবে আর ধাপে ধাপে অঙ্কের সমাধান বুঝিয়ে বলতে শিখবে।",
+    "skills": [
+      ["calc","Basic|Maths"], ["numbers","Number|Sense"], ["bulb","Mental|Maths"], ["layers","Logical|Thinking"], ["puzzle","Problem|Solving"], ["award","Maths|Confidence"]
+    ]
+  },
+  "care": {
+    "category": "Kids Course",
+    "lines": ["English Intensive", "Care Program"],
+    "description": "ছোট ব্যাচে কথোপকথন, ব্যাকরণ ও বানানের নিয়মিত চর্চা। সঙ্গে থাকছে Spelling Bee ও English Olympiad-এর প্রস্তুতি।",
+    "skills": [
+      ["mic","Spoken|English"], ["layers","Grammar"], ["blocks","Spelling|Bee"], ["award","English|Olympiad"], ["book","Mini|Lessons"], ["checklist","Class|Quizzes"], ["talk","Teacher|Support"]
+    ]
+  },
+  "general": {
+    "category": "Spoken English",
+    "lines": ["General", "Spoken English"],
+    "description": "কথা বলতে গিয়ে সঠিক শব্দ খুঁজে পান না? দৈনন্দিন আলাপ থেকে অফিসের মিটিং পর্যন্ত নানা পরিস্থিতিতে ইংরেজি বলার চর্চা করুন।",
+    "skills": [
+      ["talk","Daily|English"], ["book","Vocabulary"], ["bubbles","Sentence|Building"], ["layers","Grammar"], ["mic","Pronunciation"], ["present","Speaking|Fluency"]
+    ]
+  },
+  "speaking": {
+    "category": "IELTS Course",
+    "lines": ["IELTS", "Speaking Course"],
+    "description": "পরিচিত প্রশ্নের উত্তর থেকে Cue Card ও বিস্তারিত আলোচনা। নিয়মিত ফিডব্যাক নিয়ে স্পিকিং টেস্টের তিন পর্বের জন্য প্রস্তুত হোন।",
+    "skills": [
+      ["mic","Parts|1, 2 & 3"], ["bulb","Building|Ideas"], ["layers","Cue Cards"], ["book","Vocabulary"], ["talk","Fluency"], ["checklist","Practice &|Feedback"]
+    ]
+  },
+  "writing": {
+    "category": "IELTS Course",
+    "lines": ["IELTS Writing", "Full Course"],
+    "description": "বাক্য ও অনুচ্ছেদ লেখা থেকে শুরু করে Task 1 ও Task 2-এর পূর্ণাঙ্গ উত্তর তৈরি করুন। যুক্তি সাজিয়ে ছয় ধরনের প্রবন্ধ লিখতে শিখুন।",
+    "skills": [
+      ["pencil","Writing|Basics"], ["book","Vocabulary"], ["layers","Paragraph|Structure"], ["graph","Writing|Task 1"], ["checklist","Writing|Task 2"], ["read","6 Types of|Essays"]
+    ]
+  }
+}

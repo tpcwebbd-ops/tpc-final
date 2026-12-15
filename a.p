@@ -58,16 +58,4 @@ Task Update:
 * Website: Working on the Batch Quiz and Exam features [70% complete].
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
-সম্মানিত অভিভাবকবৃন্দ,
-আসসালামু আলাইকুম।
-
-আমি তৌফিকুর রহমান, TPC Kids English-এর অ্যাডমিন। এখন থেকে শিক্ষার্থীদের নিয়মিত কুইজের লিংকগুলো আমি এই গ্রুপে শেয়ার করব।
-
-আপনাদের অনুরোধ করছি, নিচের লিংকের মাধ্যমে সন্তানদের WorkBook Quiz – 01 সম্পন্ন করতে সহযোগিতা করবেন।
-
-🔗 Quiz Link:  https://www.tpc-eng.com/q/B2/PQ1
-
-আপনাদের আন্তরিক সহযোগিতার জন্য ধন্যবাদ।
-
-তৌফিকুর রহমান
-Admin | TPC Kids English
+Look at the folder 'homepage-redesign' in the root folder. I want to implement this home page in current branch
