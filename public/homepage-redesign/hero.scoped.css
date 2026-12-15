@@ -182,11 +182,13 @@
 :where(.home-redesign) .spot-orbit button[data-place=next]{--angle:-17deg}
 :where(.home-redesign) .spot-orbit button[data-place=previous]{--angle:-73deg}
 :where(.home-redesign) .spot-orbit button[data-place=current]{
- --angle:-45deg;--scale:1;z-index:2;border-color:#ed0b14;
+ --angle:-45deg;--scale:1;z-index:2;border-color:#fff3e8;
  box-shadow:0 0 0 1.5px #fff8cc,0 0 13px 4px #f11a1b8c,0 6px 15px #60140048;
 }
 :where(.home-redesign) .spot-orbit button span{position:absolute;inset:0;display:block;overflow:hidden;border-radius:50%;background:#fff4e9}
 :where(.home-redesign) .spot-orbit button[data-place=current] span{inset:var(--rim)}
+:where(.home-redesign) .spot-orbit .spot-progress{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none}
+:where(.home-redesign) .spot-orbit .spot-progress circle{fill:none;stroke:#ed0b14;stroke-width:6;stroke-dasharray:100;stroke-dashoffset:100}
 :where(.home-redesign) .spot-orbit button img{width:100%;height:100%;object-fit:cover;transform:scale(1.34);transform-origin:50% 21%}
 :where(.home-redesign) .spot-orbit button i{
  position:absolute;inset:auto -1% -1% auto;width:30%;height:30%;

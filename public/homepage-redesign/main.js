@@ -318,11 +318,23 @@ if(hero){
  const details=$('[data-hero-action="details"]',hero);
  const total=courses.length;
  let index=0,timeout,paused=reduced.matches,visible=false;
+ let progressAnimation;
+ const progress=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ progress.setAttribute('viewBox','0 0 100 100');
+ progress.setAttribute('aria-hidden','true');
+ progress.classList.add('spot-progress');
+ const progressCircle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+ progressCircle.setAttribute('cx','50');progressCircle.setAttribute('cy','50');
+ progressCircle.setAttribute('r','47');progressCircle.setAttribute('pathLength','100');
+ progress.appendChild(progressCircle);
  let held=false,overAction=false,onAction=false,keyboardInOrbit=false;
  const wrap=n=>(n+total)%total;
  function scheduleSlides(){
    clearTimeout(timeout);
+   progressAnimation?.cancel();
+   buttons[index].appendChild(progress);
    if(!visible||paused||document.hidden||held||overAction||onAction||keyboardInOrbit||dialog.open)return;
+   progressAnimation=progressCircle.animate([{strokeDashoffset:'100'},{strokeDashoffset:'0'}],{duration:period,fill:'forwards'});
    timeout=setTimeout(()=>step(1),period);
  }
  function syncOrbit(){
