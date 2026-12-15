@@ -57,6 +57,10 @@ Task Update:
 * Content: Working on short story 1 [95% complete].
 * Website: Working on the Batch Quiz and Exam features [70% complete].
 ------------------------------------------------------------------------------------------------------------
-------------------------------------------------------------------------------------------------------------
-Take your time and do the job.
-Look at the folder 'homepage-redesign' in the root folder. I want to implement this home page in current branch, now move the home page in my next Js project.
+------------------------------------------------------------------------------------------------------------Start Working 
+Date: 15 December 2026
+Work Type: Remote
+Remaining Working Days: 4 days
+Task 1: Solve problem - MCQs for Batch 2 - Question 20
+Task 2: Create new features for Parents so that they can see students' results
+Task 3: Update the website home page
