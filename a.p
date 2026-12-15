@@ -58,4 +58,5 @@ Task Update:
 * Website: Working on the Batch Quiz and Exam features [70% complete].
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
-Look at the folder 'homepage-redesign' in the root folder. I want to implement this home page in current branch
+Take your time and do the job.
+Look at the folder 'homepage-redesign' in the root folder. I want to implement this home page in current branch, now move the home page in my next Js project.

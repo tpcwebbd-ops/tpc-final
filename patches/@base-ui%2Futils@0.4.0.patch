@@ -1,0 +1,26 @@
+diff --git a/platform/shared.js b/platform/shared.js
+index 8a544825c032b89ff923731eeddece8922a74a53..db03ab9d0e6f0cb04c429e69348b464daf0c6380 100644
+--- a/platform/shared.js
++++ b/platform/shared.js
+@@ -36,7 +36,7 @@ function readRawData() {
+     }
+   }
+   return {
+-    userAgent: navigator.userAgent,
++    userAgent: navigator.userAgent ?? '',
+     platform: navigator.platform ?? '',
+     maxTouchPoints: navigator.maxTouchPoints ?? 0
+   };
+diff --git a/platform/shared.mjs b/platform/shared.mjs
+index d6dd9df6d996eb2c5ced4d8dce63379587c80e5d..3838f78fce532ecdde14b7bb190c75a4d1287c49 100644
+--- a/platform/shared.mjs
++++ b/platform/shared.mjs
+@@ -30,7 +30,7 @@ function readRawData() {
+     }
+   }
+   return {
+-    userAgent: navigator.userAgent,
++    userAgent: navigator.userAgent ?? '',
+     platform: navigator.platform ?? '',
+     maxTouchPoints: navigator.maxTouchPoints ?? 0
+   };

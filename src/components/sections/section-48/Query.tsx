@@ -16,7 +16,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { ShieldCheck } from "lucide-react";
-import { Noto_Sans_Bengali } from "next/font/google";
+import localFont from "next/font/local";
 import { useMemo, useState } from "react";
 
 import { iconMap } from "@/components/all-icons/all-icons-jsx";
@@ -37,7 +37,13 @@ const Send = iconMap.Send;
 const UserRound = iconMap.User;
 
 const SECTION_BACKGROUND = "#fff8e8";
-const bengaliFont = Noto_Sans_Bengali({ subsets: ["bengali"], weight: ["500", "600", "700", "800"] });
+const bengaliFont = localFont({
+  src: [
+    { path: "../../../../public/homepage-redesign/assets/fonts/Bengali-Regular.woff", weight: "400", style: "normal" },
+    { path: "../../../../public/homepage-redesign/assets/fonts/Bengali-Bold.woff", weight: "700", style: "normal" },
+  ],
+  display: "swap",
+});
 
 const INITIAL_BACKGROUND_SCENE = {
   id: 0,
