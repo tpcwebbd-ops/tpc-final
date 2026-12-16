@@ -481,6 +481,13 @@ function Items({
   const [submitting, setSubmitting] = useState(false);
   const confirm = useConfirmDelete();
   const working = busy || submitting;
+  const move = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (working || target < 0 || target >= items.length) return;
+    const next = [...items];
+    [next[index], next[target]] = [next[target], next[index]];
+    void save(next, "Navigation order saved.");
+  };
   const select = (id: string) =>
     setSelected((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
   const exportItems = (rows: Item[], kind: "export" | "bulk-export") => {
@@ -584,9 +591,9 @@ function Items({
         </div>
       )}
       <div className="grid gap-2">
-        {items.map((item) => (
+        {items.map((item, index) => (
           <article
-            className="flex min-w-0 items-center gap-2 rounded-sm border border-stone-100 bg-[#fffaf0] p-2"
+            className="flex min-w-0 flex-wrap items-center gap-2 rounded-sm border border-stone-100 bg-[#fffaf0] p-2"
             key={item.id}
           >
             <input
@@ -598,7 +605,7 @@ function Items({
               type="checkbox"
             />
             <span className="shrink-0">{iconMap[item.icon] ?? iconMap.Navigation}</span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 grow basis-24">
               <p className="truncate text-sm font-medium" title={item.name}>
                 {item.name}
               </p>
@@ -609,42 +616,68 @@ function Items({
                 {item.url} · {item.visible === false ? "Hidden" : "Visible"}
               </p>
             </div>
-            <Button
-              aria-label={`View ${item.name}`}
-              className={action}
-              disabled={working}
-              onClick={() => setViewing(item)}
-              size="sm"
-              title="View"
-              type="button"
-              variant="outline"
-            >
-              <Eye />
-            </Button>
-            <Button
-              aria-label={`Edit ${item.name}`}
-              className={action}
-              disabled={working}
-              onClick={() => setEditing({ ...item })}
-              size="sm"
-              title="Edit"
-              type="button"
-              variant="outline"
-            >
-              {iconMap.Edit2}
-            </Button>
-            <Button
-              aria-label={`Delete ${item.name}`}
-              className={action}
-              disabled={working}
-              onClick={() => void remove([item.id])}
-              size="sm"
-              title="Delete"
-              type="button"
-              variant="destructive"
-            >
-              {iconMap.Trash2}
-            </Button>
+            <div className="ml-auto flex gap-1">
+              <Button
+                aria-label={`Move ${item.name} up`}
+                className={action}
+                disabled={working || index === 0}
+                onClick={() => move(index, -1)}
+                size="icon"
+                title="Move up"
+                type="button"
+                variant="outline"
+              >
+                {iconMap.ArrowUp}
+              </Button>
+              <Button
+                aria-label={`Move ${item.name} down`}
+                className={action}
+                disabled={working || index === items.length - 1}
+                onClick={() => move(index, 1)}
+                size="icon"
+                title="Move down"
+                type="button"
+                variant="outline"
+              >
+                {iconMap.ArrowDown}
+              </Button>
+              <Button
+                aria-label={`View ${item.name}`}
+                className={action}
+                disabled={working}
+                onClick={() => setViewing(item)}
+                size="icon"
+                title="View"
+                type="button"
+                variant="outline"
+              >
+                <Eye />
+              </Button>
+              <Button
+                aria-label={`Edit ${item.name}`}
+                className={action}
+                disabled={working}
+                onClick={() => setEditing({ ...item })}
+                size="icon"
+                title="Edit"
+                type="button"
+                variant="outline"
+              >
+                {iconMap.Edit2}
+              </Button>
+              <Button
+                aria-label={`Delete ${item.name}`}
+                className={action}
+                disabled={working}
+                onClick={() => void remove([item.id])}
+                size="icon"
+                title="Delete"
+                type="button"
+                variant="destructive"
+              >
+                {iconMap.Trash2}
+              </Button>
+            </div>
           </article>
         ))}
       </div>
