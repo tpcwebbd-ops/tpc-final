@@ -8,6 +8,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 
 import { defaultMenuOne, defaultMenuThree, defaultMenuTwo, type MenuData } from "@/app/dashboard/admin/menu/data";
+import { resolveMenuThree } from "@/components/menu/menu-3/Mutation";
 import { menuCollection } from "@/lib/models/site-settings";
 type MenuId = MenuData["variant"];
 export type MenuRecord = {
@@ -24,12 +25,15 @@ const defaults: Record<MenuId, MenuData> = {
   "menu-3": defaultMenuThree,
 };
 export const isMenuId = (value: unknown): value is MenuId => typeof value === "string" && ids.includes(value as MenuId);
-export const serializeMenu = (item: MenuRecord) => ({
-  menuItem: item.key,
-  variant: item.variant,
-  position: item.position ?? 0,
-  data: { ...defaults[item.variant], ...item.data, variant: item.variant },
-});
+export function serializeMenu(item: MenuRecord) {
+  const data = { ...defaults[item.variant], ...item.data, variant: item.variant };
+  return {
+    menuItem: item.key,
+    variant: item.variant,
+    position: item.position ?? 0,
+    data: item.variant === "menu-3" ? resolveMenuThree(data) : data,
+  };
+}
 export async function savedMenus() {
   const records = await menuCollection<MenuRecord>()
     .find({ key: { $ne: "site" }, variant: { $in: ids } })

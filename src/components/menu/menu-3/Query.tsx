@@ -10,7 +10,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import { Icon, iconMap } from "@/components/all-icons/all-icons";
 import CroppedLogo from "@/components/menu/CroppedLogo";
@@ -18,7 +18,6 @@ import type { MenuButton, MenuData, MenuLink } from "@/components/menu/menu-1/da
 import { normalizeSearchQuery, useSiteSearch } from "@/components/search/use-site-search";
 
 import { courseLinks, defaultData, demoUrl } from "./data";
-import { resolveMenuThree } from "./Mutation";
 
 const borderClass: Record<NonNullable<MenuButton["border"]>, string> = {
   none: "border-0",
@@ -61,8 +60,7 @@ function openHomeDialog(url: string) {
   return true;
 }
 
-function useActiveLink(links: MenuLink[]) {
-  const pathname = usePathname();
+function useActiveLink(links: MenuLink[], pathname: string) {
   const [active, setActive] = useState("/");
 
   useEffect(() => {
@@ -93,10 +91,18 @@ function useActiveLink(links: MenuLink[]) {
   return pathname === "/" ? active : pathname;
 }
 
-export default function MenuThreeQuery({ data: saved, pending }: { data: MenuData; pending: boolean }) {
-  const data = useMemo(() => resolveMenuThree(saved), [saved]);
+export default function MenuThreeQuery({
+  data,
+  pending,
+  staticPreview = false,
+}: {
+  data: MenuData;
+  pending: boolean;
+  staticPreview?: boolean;
+}) {
   const { button, mobile } = data;
-  const active = useActiveLink(data.links);
+  const pathname = usePathname();
+  const active = useActiveLink(data.links, pathname);
   const header = useRef<HTMLElement>(null);
   const id = useId();
   const [panel, setPanel] = useState<"search" | "mobile" | null>(null);
@@ -105,14 +111,47 @@ export default function MenuThreeQuery({ data: saved, pending }: { data: MenuDat
   const search = useSiteSearch(query, panel === "search", 6);
   const links = data.links.filter((item) => item.visible);
   const mobileLinks = mobile.enabled ? mobile.links.filter((item) => item.visible) : links;
-  const position = data.position === "scroll" ? "relative" : data.position;
+  const hideOnScroll = data.hideOnScroll === true && !staticPreview;
+  const position = staticPreview
+    ? "relative"
+    : data.position === "scroll"
+      ? hideOnScroll
+        ? "sticky"
+        : "relative"
+      : data.position;
   const hasPanel = panel !== null || openItemId !== null;
 
-  function close() {
+  const close = useCallback(() => {
     setOpenItemId(null);
     setPanel(null);
     setQuery("");
-  }
+  }, []);
+
+  useEffect(() => {
+    const menu = header.current;
+    if (!hideOnScroll || !menu) return;
+
+    // Ignore elastic overscroll at both ends of the page on touch screens.
+    function scrollPosition() {
+      const bottom = document.documentElement.scrollHeight - window.innerHeight;
+      return Math.max(0, Math.min(window.scrollY, bottom));
+    }
+    let previous = scrollPosition();
+    const onScroll = () => {
+      const current = scrollPosition();
+      if (current === previous) return;
+      const hide = current > previous;
+      previous = current;
+      if (menu.hasAttribute("data-scroll-hidden") === hide) return;
+      if (hide) close();
+      menu.toggleAttribute("data-scroll-hidden", hide);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      menu.removeAttribute("data-scroll-hidden");
+    };
+  }, [close, hideOnScroll, pathname]);
 
   useEffect(() => {
     if (!hasPanel) return;
@@ -125,14 +164,15 @@ export default function MenuThreeQuery({ data: saved, pending }: { data: MenuDat
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("focusin", dismiss);
     };
-  }, [hasPanel]);
+  }, [close, hasPanel]);
 
   const demo = button.url === demoUrl && button.label === defaultData.button.label;
   return (
     <header
       ref={header}
       data-site-menu
-      className="@container z-50 w-full border-b border-[#ecc4bf90] shadow-[0_2px_13px_#75321405] backdrop-blur-lg"
+      className="@container z-50 w-full border-b border-[#ecc4bf90] shadow-[0_2px_13px_#75321405] backdrop-blur-lg transition-[translate,opacity] duration-200 ease-out data-[scroll-hidden]:pointer-events-none data-[scroll-hidden]:-translate-y-full data-[scroll-hidden]:opacity-0 motion-reduce:transition-none"
+      onFocusCapture={(event) => event.currentTarget.removeAttribute("data-scroll-hidden")}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !hasPanel) return;
         header.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();

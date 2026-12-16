@@ -37,7 +37,7 @@ const api = async <T,>(url: string, init?: RequestInit) => {
 
 function MenuRender({ data }: { data: MenuData }) {
   if (data.variant === "menu-2") return <MenuTwoQuery data={data} pending={false} />;
-  if (data.variant === "menu-3") return <MenuThreeQuery data={data} pending={false} />;
+  if (data.variant === "menu-3") return <MenuThreeQuery data={data} pending={false} staticPreview />;
   return <MenuOneQuery data={data} pending={false} />;
 }
 

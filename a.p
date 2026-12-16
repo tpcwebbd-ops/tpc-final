@@ -48,24 +48,4 @@ Look at the page '/dashboard/practice-quiz' and inside the
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
 
-Work Date: 11 December 2026
-Work Type: Onsite
-Remaining Working Days: 6 days
-
-Task Update:
-
-* Content: Working on short story 1 [95% complete].
-* Website: Working on the Batch Quiz and Exam features [70% complete].
-------------------------------------------------------------------------------------------------------------
-------------------------------------------------------------------------------------------------------------
-Start Working 
-Date: 15 December 2026
-Work Type: Remote
-Remaining Working Days: 4 days
-Task 1: Solve problem - MCQs for Batch 2 - Question 20
-Task 2: Create new features for Parents so that they can see students' results
-Task 3: Update the website home page
-------------------------------------------------------------------------------------------------------------
-------------------------------------------------------------------------------------------------------------
-Look at the Home Page of this website and you have to update Menu.
-Now look at the menu-3 inside 'src/components/menu/menu-3/...' Now Update those 3 file based on home page.
+Look at the menu 'src/components/menu/menu-3/...' and dashboard menu editor 'src/app/dashboard/admin/menu/edit?menuItem=menu-313af792-f5e5-45af-a77d-858468d94a64' Now please fix it so I can edit the menu form the dashboard. and Remove Dashboard button from the menu.

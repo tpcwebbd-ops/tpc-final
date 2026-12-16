@@ -95,6 +95,7 @@ export type MenuData = {
   foreground: string;
   accent: string;
   position: "fixed" | "sticky" | "scroll";
+  hideOnScroll?: boolean;
   transparency: number;
   fontSize: number;
   fontFamily: string;

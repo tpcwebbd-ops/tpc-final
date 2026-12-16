@@ -85,7 +85,7 @@ function Render({ data }: { data: MenuData }) {
   return data.variant === "menu-2" ? (
     <MenuTwoQuery data={data} pending={false} />
   ) : data.variant === "menu-3" ? (
-    <MenuThreeQuery data={data} pending={false} />
+    <MenuThreeQuery data={data} pending={false} staticPreview />
   ) : (
     <MenuOneQuery data={data} pending={false} />
   );
@@ -185,7 +185,7 @@ function transparentBackground(color: string, transparency: number) {
   const value = Number.parseInt(hex, 16);
   return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${transparency / 100})`;
 }
-function ActionButtonPreview({ button }: { button: MenuButton }) {
+function ActionButtonPreview({ button, custom }: { button: MenuButton; custom: boolean }) {
   const Icon = button.showIcon && button.icon ? iconMap[button.icon] : null;
   const radius = {
     none: "rounded-none",
@@ -199,7 +199,7 @@ function ActionButtonPreview({ button }: { button: MenuButton }) {
   const border = { none: "border-0", xs: "border", sm: "border", md: "border-2", xl: "border-4" }[
     button.border ?? "none"
   ];
-  const label = button.type === "continue" || button.type === "custom" ? button.label || "Custom" : "Login / Dashboard";
+  const label = custom ? button.label || "Custom" : "Login / Dashboard";
   return (
     <div className="grid min-h-52 place-items-center bg-[radial-gradient(circle_at_top,#fef3c7,white_65%)] p-5">
       <button
@@ -233,6 +233,7 @@ function ActionButtonPreview({ button }: { button: MenuButton }) {
 export default function MenuEditPage() {
   const menuItem = useSearchParams().get("menuItem");
   const { data: session, isPending: sessionPending } = authClient.useSession();
+  const userId = session?.user.id;
   const [menu, setMenu] = useState<MenuData | null>(null);
   const [open, setOpen] = useState<Tab | null>("main");
   const [visual, setVisual] = useState(false);
@@ -250,18 +251,29 @@ export default function MenuEditPage() {
       setLoading(true);
       return;
     }
-    if (!session) {
+    if (!userId) {
+      setMenu(null);
       setMessage("Sign in required.");
       setLoading(false);
       return;
     }
     setLoading(true);
     setMessage("");
-    void api<{ menus: { menuItem: string; data: MenuData }[] }>("/api/dashboard/menu/v1")
-      .then((result) => setMenu(result.menus.find((item) => item.menuItem === menuItem)?.data ?? null))
-      .catch((cause) => setMessage(cause instanceof Error ? cause.message : "Could not load menu."))
-      .finally(() => setLoading(false));
-  }, [menuItem, session, sessionPending]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    setMenu(null);
+    void api<{ menus: { menuItem: string; data: MenuData }[] }>("/api/dashboard/menu/v1", { signal })
+      .then((result) => {
+        if (!signal.aborted) setMenu(result.menus.find((item) => item.menuItem === menuItem)?.data ?? null);
+      })
+      .catch((cause) => {
+        if (!signal.aborted) setMessage(cause instanceof Error ? cause.message : "Could not load menu.");
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [menuItem, userId, sessionPending]);
   const update = (patch: Partial<MenuData>) => setMenu((current) => (current ? { ...current, ...patch } : current));
   const openLogoEditor = () => {
     setLogoAspect(menu?.logoAspect ?? "full");
@@ -280,7 +292,11 @@ export default function MenuEditPage() {
     setMessage(successMessage);
     window.dispatchEvent(new Event("webapps-menu-updated"));
     localStorage.setItem("webapps-menu-updated", String(Date.now()));
-    new BroadcastChannel("webapps-menu").postMessage("updated");
+    if (typeof BroadcastChannel !== "undefined") {
+      const channel = new BroadcastChannel("webapps-menu");
+      channel.postMessage("updated");
+      channel.close();
+    }
   };
   const createCroppedMedia = async (
     data: MenuData,
@@ -630,6 +646,25 @@ export default function MenuEditPage() {
           ))}
         </div>
       </div>
+      {menu.variant === "menu-3" ? (
+        <div className="flex items-center justify-between gap-4 rounded-sm border border-stone-200 p-3">
+          <div>
+            <label className="cursor-pointer text-sm font-medium" htmlFor="menu-hide-on-scroll">
+              Hide on Scroll
+            </label>
+            <p className="mt-1 text-xs text-stone-500" id="menu-hide-on-scroll-help">
+              Hide the menu when scrolling down and show it again when scrolling up.
+              {menu.position === "scroll" ? " This uses sticky positioning while enabled." : null}
+            </p>
+          </div>
+          <Switch
+            id="menu-hide-on-scroll"
+            aria-describedby="menu-hide-on-scroll-help"
+            checked={menu.hideOnScroll === true}
+            onCheckedChange={(hideOnScroll) => update({ hideOnScroll })}
+          />
+        </div>
+      ) : null}
       <div className="grid gap-5 sm:grid-cols-2">
         <label>
           Background Color
@@ -688,29 +723,32 @@ export default function MenuEditPage() {
       </div>
     </div>
   );
+  const customButton = menu.variant === "menu-3" || menu.button.type === "continue" || menu.button.type === "custom";
   const button = (
     <div className="grid gap-5 lg:grid-cols-3">
       <div className="grid gap-4 lg:col-span-2">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <span className="text-sm">Action Button</span>
-            <div className="mt-1 grid grid-cols-2 gap-2">
-              <button
-                className={`rounded-sm border px-4 py-3 text-sm font-medium transition duration-700 ${menu.button.type !== "continue" && menu.button.type !== "custom" ? "border-amber-500 bg-amber-50 text-amber-950" : "border-stone-200 bg-white text-stone-600 hover:border-amber-300"}`}
-                onClick={() => update({ button: { ...menu.button, type: "dashboard" } })}
-                type="button"
-              >
-                Login / Dashboard
-              </button>
-              <button
-                className={`rounded-sm border px-4 py-3 text-sm font-medium transition duration-700 ${menu.button.type === "continue" || menu.button.type === "custom" ? "border-amber-500 bg-amber-50 text-amber-950" : "border-stone-200 bg-white text-stone-600 hover:border-amber-300"}`}
-                onClick={() => update({ button: { ...menu.button, type: "continue" } })}
-                type="button"
-              >
-                Custom
-              </button>
+          {menu.variant !== "menu-3" ? (
+            <div className="sm:col-span-2">
+              <span className="text-sm">Action Button</span>
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                <button
+                  className={`rounded-sm border px-4 py-3 text-sm font-medium transition duration-700 ${!customButton ? "border-amber-500 bg-amber-50 text-amber-950" : "border-stone-200 bg-white text-stone-600 hover:border-amber-300"}`}
+                  onClick={() => update({ button: { ...menu.button, type: "dashboard" } })}
+                  type="button"
+                >
+                  Login / Dashboard
+                </button>
+                <button
+                  className={`rounded-sm border px-4 py-3 text-sm font-medium transition duration-700 ${customButton ? "border-amber-500 bg-amber-50 text-amber-950" : "border-stone-200 bg-white text-stone-600 hover:border-amber-300"}`}
+                  onClick={() => update({ button: { ...menu.button, type: "continue" } })}
+                  type="button"
+                >
+                  Custom
+                </button>
+              </div>
             </div>
-          </div>
+          ) : null}
           <div>
             <span className="text-sm">Icon</span>
             <div className="mt-1 flex items-center gap-3">
@@ -722,7 +760,7 @@ export default function MenuEditPage() {
               </Button>
             </div>
           </div>
-          {menu.button.type === "continue" || menu.button.type === "custom" ? (
+          {customButton ? (
             <>
               <label>
                 Name
@@ -854,7 +892,7 @@ export default function MenuEditPage() {
         <p className="mb-3 text-sm font-medium text-amber-950">Live preview</p>
         <div className="overflow-hidden rounded-sm border border-[#eadfca] bg-white">
           {menu.button.visible !== false ? (
-            <ActionButtonPreview button={menu.button} />
+            <ActionButtonPreview button={menu.button} custom={customButton} />
           ) : (
             <p className="p-4 text-sm text-stone-500">The action button is hidden in the menu.</p>
           )}
@@ -907,7 +945,9 @@ export default function MenuEditPage() {
           </Button>
         </div>
         {message ? <p className="rounded-sm bg-amber-100 p-3 text-sm text-amber-950">{message}</p> : null}
-        <section className="min-w-0 overflow-hidden rounded-sm border border-[#eadfca] bg-white">
+        <section
+          className={`min-w-0 rounded-sm border border-[#eadfca] bg-white ${menu.variant === "menu-3" ? "" : "overflow-hidden"}`}
+        >
           <Render data={menu} />
         </section>
         <section className="min-w-0 rounded-sm border border-[#eadfca] bg-white p-3 shadow-[0_18px_45px_-34px_rgba(120,53,15,.55)] sm:p-5">

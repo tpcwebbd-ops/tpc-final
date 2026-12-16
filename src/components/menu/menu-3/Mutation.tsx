@@ -8,7 +8,6 @@ import type { MenuData } from "../menu-1/data";
 
 import { defaultData } from "./data";
 
-
 type MenuPatch = Partial<Omit<MenuData, "button" | "mobile">> & {
   button?: Partial<MenuData["button"]>;
   mobile?: Partial<MenuData["mobile"]>;
@@ -22,8 +21,8 @@ export const mutateMenuThree = (data: MenuData, patch: MenuPatch): MenuData => (
   mobile: { ...data.mobile, ...patch.mobile },
 });
 
-// Older records contain a complete copy of the template, so changing defaultData
-// alone cannot update them. Only adapt the original link sets at render time.
+// Upgrade the old templates before editing. Saving the current link style
+// keeps subsequent edits from being mistaken for an old template.
 export function resolveMenuThree(data: MenuData): MenuData {
   const layout = data.layout as { linkStyle?: string } | undefined;
   if (layout?.linkStyle !== "pill") return data;
@@ -34,18 +33,10 @@ export function resolveMenuThree(data: MenuData): MenuData {
     paths === "/|/ielts-preparation|/kids-spoken-english|/contact-us" && data.button.label === "Free Consultation";
   if ((!dashboard && !original) || data.links.some((link) => !link.visible)) return data;
 
-  const links = defaultData.links.map((link) => {
-    if (!dashboard || link.id !== "login") return link;
-    return {
-      ...data.links[1],
-      position: link.position,
-      children: [{ id: "my-courses", label: "My Courses", url: data.button.url, visible: true, position: 0 }],
-    };
-  });
-
   return mutateMenuThree(data, {
-    links,
-    button: data.button.visible === false ? data.button : defaultData.button,
+    layout: { ...layout, linkStyle: "underline" },
+    links: defaultData.links,
+    button: { ...defaultData.button, visible: data.button.visible !== false },
     background: data.background === "#ffffff" ? defaultData.background : data.background,
     foreground: data.foreground === "#334155" ? defaultData.foreground : data.foreground,
     accent: data.accent === "#fbbf24" ? defaultData.accent : data.accent,

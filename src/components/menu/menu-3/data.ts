@@ -75,6 +75,7 @@ export const defaultData: MenuData = {
   foreground: "#27191c",
   accent: "#c41123",
   position: "sticky",
+  hideOnScroll: false,
   transparency: 97,
   fontSize: 15,
   fontFamily: "DM, Bangla, Arial, sans-serif",
