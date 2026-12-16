@@ -39,8 +39,8 @@ const UserRound = iconMap.User;
 const SECTION_BACKGROUND = "#fff8e8";
 const bengaliFont = localFont({
   src: [
-    { path: "../../../../public/homepage-redesign/assets/fonts/Bengali-Regular.woff", weight: "400", style: "normal" },
-    { path: "../../../../public/homepage-redesign/assets/fonts/Bengali-Bold.woff", weight: "700", style: "normal" },
+    { path: "../../../../public/home/assets/fonts/Bengali-Regular.woff", weight: "400", style: "normal" },
+    { path: "../../../../public/home/assets/fonts/Bengali-Bold.woff", weight: "700", style: "normal" },
   ],
   display: "swap",
 });

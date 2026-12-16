@@ -9,7 +9,10 @@
 import type { Metadata, ResolvingMetadata } from "next";
 
 import HomeRedesign from "@/components/pages/home/HomeRedesign";
-import markup from "@/components/pages/home/redesign-markup.json";
+import { Journey } from "@/components/pages/home/landing/Journey";
+import { Programs } from "@/components/pages/home/landing/Programs";
+import { Spotlight } from "@/components/pages/home/landing/Spotlight";
+import { Teaching } from "@/components/pages/home/landing/Teaching";
 import { getPublishedPageSeoMetadata } from "@/lib/pages/seo-metadata";
 import { getPublishedPage } from "@/lib/pages/server";
 
@@ -22,9 +25,19 @@ export default function Home() {
   return (
     <>
       {["style", "brand", "hero", "deck", "teaching", "journey"].map((name) => (
-        <link key={name} rel="stylesheet" href={`/homepage-redesign/${name}.scoped.css`} precedence="default" />
+        <link key={name} rel="stylesheet" href={`/home/${name}.scoped.css`} precedence="default" />
       ))}
-      <HomeRedesign markup={markup} />
+      <HomeRedesign>
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
+        <main id="main">
+          <Spotlight />
+          <Programs />
+          <Teaching />
+          <Journey />
+        </main>
+      </HomeRedesign>
     </>
   );
 }
