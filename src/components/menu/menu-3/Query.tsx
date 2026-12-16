@@ -9,12 +9,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { Icon, iconMap } from "@/components/all-icons/all-icons";
 import CroppedLogo from "@/components/menu/CroppedLogo";
 import type { MenuButton, MenuData, MenuLink } from "@/components/menu/menu-1/data";
 import { normalizeSearchQuery, useSiteSearch } from "@/components/search/use-site-search";
+
+import { courseLinks, defaultData, demoUrl } from "./data";
+import { resolveMenuThree } from "./Mutation";
 
 const borderClass: Record<NonNullable<MenuButton["border"]>, string> = {
   none: "border-0",
@@ -42,29 +46,104 @@ const imageRadiusClass = {
   full: "rounded-full",
 };
 
-export default function MenuThreeQuery({ data, pending }: { data: MenuData; pending: boolean }) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [openItemId, setOpenItemId] = useState<string | null>(null);
-  const { query, searchOpen, searchRef, setQuery, setSearchOpen } = useMenuSearch();
-  const search = useSiteSearch(query, searchOpen, 6);
-  const links = data.links.filter((item) => item.visible);
-  const mobileLinks = (data.mobile.enabled ? data.mobile.links : data.links).filter((item) => item.visible);
-  const position = data.position === "scroll" ? "relative" : data.position;
-  const logoSpacing = logoSpacingStyle(data);
-  const buttonSpacing = buttonSpacingStyle(data.button);
-  const mobilePanelClass = mobileOpen
-    ? "absolute inset-x-0 top-full grid grid-rows-[1fr] overflow-hidden border-b border-[#dce3ed] bg-[inherit] px-4 opacity-100 transition-[grid-template-rows,opacity,margin] duration-300 ease-out md:hidden"
-    : "absolute inset-x-0 top-full grid grid-rows-[0fr] overflow-hidden border-b border-[#dce3ed] bg-[inherit] px-4 opacity-0 transition-[grid-template-rows,opacity,margin] duration-300 ease-out md:hidden";
-  const mobileNavClass = "mx-auto flex min-h-0 w-full max-w-7xl flex-col gap-1 py-3";
+// Use the existing home dialogs so the course, comparison and admission flows
+// all share the same state, focus handling and form validation.
+function openHomeDialog(url: string) {
+  const course = courseLinks.find((link) => link.url === url);
+  const selector = course
+    ? `#programs button[data-course="${course.id}"]`
+    : url === demoUrl
+      ? '#contact button[data-admission="demo"]'
+      : null;
+  const trigger = selector && document.querySelector<HTMLButtonElement>(selector);
+  if (!trigger) return false;
+  trigger.click();
+  return true;
+}
 
+function useActiveLink(links: MenuLink[]) {
+  const pathname = usePathname();
+  const [active, setActive] = useState("/");
+
+  useEffect(() => {
+    if (pathname !== "/") return;
+    openHomeDialog("/" + window.location.hash);
+    const sections = links.filter((link) => link.visible && link.url.startsWith("/#"));
+    function update() {
+      let current = "/";
+      let closest = -Infinity;
+      for (const link of sections) {
+        const top = document.getElementById(link.url.slice(2))?.getBoundingClientRect().top;
+        if (top !== undefined && top <= window.innerHeight * 0.35 && top > closest) {
+          current = link.url;
+          closest = top;
+        }
+      }
+      setActive(current);
+    }
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [pathname, links]);
+
+  return pathname === "/" ? active : pathname;
+}
+
+export default function MenuThreeQuery({ data: saved, pending }: { data: MenuData; pending: boolean }) {
+  const data = useMemo(() => resolveMenuThree(saved), [saved]);
+  const { button, mobile } = data;
+  const active = useActiveLink(data.links);
+  const header = useRef<HTMLElement>(null);
+  const id = useId();
+  const [panel, setPanel] = useState<"search" | "mobile" | null>(null);
+  const [openItemId, setOpenItemId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const search = useSiteSearch(query, panel === "search", 6);
+  const links = data.links.filter((item) => item.visible);
+  const mobileLinks = mobile.enabled ? mobile.links.filter((item) => item.visible) : links;
+  const position = data.position === "scroll" ? "relative" : data.position;
+  const hasPanel = panel !== null || openItemId !== null;
+
+  function close() {
+    setOpenItemId(null);
+    setPanel(null);
+    setQuery("");
+  }
+
+  useEffect(() => {
+    if (!hasPanel) return;
+    function dismiss(event: Event) {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) close();
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [hasPanel]);
+
+  const demo = button.url === demoUrl && button.label === defaultData.button.label;
   return (
     <header
+      ref={header}
       data-site-menu
-      className="relative z-50 border-b border-[#dce3ed] px-4 md:px-6"
-      onMouseLeave={() => setOpenItemId(null)}
+      className="@container z-50 w-full border-b border-[#ecc4bf90] shadow-[0_2px_13px_#75321405] backdrop-blur-lg"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !hasPanel) return;
+        header.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+        close();
+      }}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("a")) close();
+      }}
       style={
         {
-          ...logoSpacing,
+          ...logoSpacingStyle(data),
           "--menu-font-size": `${data.fontSize}px`,
           "--menu-accent": data.accent,
           background: rgba(data.background, data.transparency),
@@ -75,16 +154,27 @@ export default function MenuThreeQuery({ data, pending }: { data: MenuData; pend
         } as CSSProperties
       }
     >
-      <div className="relative mx-auto flex min-h-[56px] max-w-7xl items-center justify-center px-4">
+      <div className="mx-auto flex min-h-[clamp(3.5rem,4.38vw,4.05rem)] w-[94%] max-w-[86rem] items-center justify-between gap-2 @min-[1100px]:w-[92%]">
         {(data.showLogo && data.logoUrl) || data.showBrand ? (
           <Link
-            className="absolute left-4 flex items-center gap-2 px-[var(--logo-padding-x-mobile)] py-[var(--logo-padding-y-mobile)] mx-[var(--logo-margin-x-mobile)] my-[var(--logo-margin-y-mobile)] md:px-[var(--logo-padding-x-desktop)] md:py-[var(--logo-padding-y-desktop)] md:mx-[var(--logo-margin-x-desktop)] md:my-[var(--logo-margin-y-desktop)]"
+            className="flex min-w-0 items-center gap-1 px-[var(--logo-padding-x-mobile)] py-[var(--logo-padding-y-mobile)] mx-[var(--logo-margin-x-mobile)] my-[var(--logo-margin-y-mobile)] md:px-[var(--logo-padding-x-desktop)] md:py-[var(--logo-padding-y-desktop)] md:mx-[var(--logo-margin-x-desktop)] md:my-[var(--logo-margin-y-desktop)]"
             href="/"
           >
-            {data.showLogo && data.logoUrl ? <CroppedLogo data={data} heightClassName="h-6 md:h-7" /> : null}
+            {data.showLogo && data.logoUrl ? (
+              <span className="flex h-12 min-w-0 items-center overflow-hidden mix-blend-multiply">
+                <CroppedLogo
+                  data={data}
+                  heightClassName={
+                    data.logoUrl === defaultData.logoUrl && data.logoAspect === "full"
+                      ? "h-20 @min-[1100px]:h-24"
+                      : "h-9 @min-[1100px]:h-11"
+                  }
+                />
+              </span>
+            ) : null}
             {data.showBrand ? (
               <span
-                className="whitespace-nowrap font-semibold leading-none"
+                className="truncate font-bold leading-tight tracking-tight"
                 style={{ color: data.brandColor, fontFamily: data.brandFontFamily, fontSize: data.brandFontSize }}
               >
                 {data.brand}
@@ -93,38 +183,67 @@ export default function MenuThreeQuery({ data, pending }: { data: MenuData; pend
           </Link>
         ) : null}
 
-        <nav aria-label="Primary navigation" className="hidden items-center gap-9 md:flex">
-          {links.map((item) => {
+        <nav
+          aria-label="Primary navigation"
+          className="hidden items-center gap-[clamp(.75rem,1.55vw,1.5rem)] @min-[840px]:flex @min-[1100px]:gap-[clamp(1.25rem,2.2vw,2.5rem)]"
+        >
+          {links.map((item, index) => {
             const children = item.children?.filter((child) => child.visible) ?? [];
-            const hasChildren = children.length > 0;
-            const isOpen = hasChildren && openItemId === item.id;
+            const isOpen = openItemId === item.id;
+            const current = active === item.url;
+            const dropdownId = `${id}-links-${index}`;
             return (
-              <div className="relative" key={item.id}>
-                <Link
-                  aria-expanded={hasChildren ? isOpen : undefined}
-                  className={`relative flex items-center gap-1.5 py-0 text-[length:var(--menu-font-size)] font-semibold leading-5 transition-colors hover:text-[var(--menu-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--menu-accent)] ${isOpen ? "text-[var(--menu-accent)]" : ""}`}
-                  href={item.url}
-                  onFocus={() => hasChildren && setOpenItemId(item.id)}
-                  onMouseEnter={() => hasChildren && setOpenItemId(item.id)}
+              <div
+                className="relative"
+                key={item.id}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse" && !panel && children.length) setOpenItemId(item.id);
+                }}
+                onPointerLeave={(event) => {
+                  if (event.pointerType === "mouse") setOpenItemId(null);
+                }}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setOpenItemId(null);
+                }}
+              >
+                <div
+                  className={`flex items-center whitespace-nowrap font-bold tracking-[-.015em] transition-colors hover:text-[var(--menu-accent)] ${current || isOpen ? "text-[var(--menu-accent)]" : ""}`}
                 >
-                  <MenuLinkVisual item={item} size="main" />
-                  <span>{item.label}</span>
-                  {hasChildren ? (
-                    <span
-                      aria-hidden="true"
-                      className={`grid size-3.5 place-items-center text-slate-600 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
+                  <Link
+                    aria-current={current ? (item.url.startsWith("/#") ? "location" : "page") : undefined}
+                    className="relative flex items-center gap-1.5 py-4 text-[length:var(--menu-font-size)] leading-5 after:absolute after:inset-x-0 after:bottom-2 after:h-0.5 after:origin-left after:scale-x-0 after:rounded-full after:bg-current after:transition-transform hover:after:scale-x-100 aria-[current]:after:scale-x-100"
+                    href={item.url}
+                  >
+                    <MenuLinkVisual item={item} size="main" />
+                    {item.label}
+                  </Link>
+                  {children.length ? (
+                    <button
+                      type="button"
+                      className="grid h-10 w-5 cursor-pointer place-items-center"
+                      aria-expanded={isOpen}
+                      aria-controls={dropdownId}
+                      aria-label={`${item.label} submenu`}
+                      onClick={() => {
+                        close();
+                        setOpenItemId(isOpen ? null : item.id);
+                      }}
                     >
-                      <Icon name="ChevronDown" />
-                    </span>
+                      <Icon
+                        name="ChevronDown"
+                        className={`size-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                      />
+                    </button>
                   ) : null}
-                </Link>
+                </div>
                 {isOpen ? (
-                  <div className="animate-in fade-in-0 slide-in-from-top-1 absolute left-1/2 top-full z-10 mt-3 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 border border-[#dce3ed] bg-white px-4 py-3 duration-200 ease-out shadow-[0_14px_24px_rgba(15,23,42,0.06)]">
-                    <div className="grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-                      {children.map((child) => (
-                        <DropdownCard item={child} key={child.id} />
-                      ))}
-                    </div>
+                  <div
+                    id={dropdownId}
+                    className={`absolute top-full z-10 max-h-[70dvh] w-80 overflow-auto rounded-2xl border border-[#efc9c3] bg-[#fffdfc] p-2 shadow-[0_14px_30px_-10px_#75321440] ${index >= links.length / 2 ? "-right-4" : "-left-4"}`}
+                  >
+                    {children.map((child) => (
+                      <DropdownCard item={child} key={child.id} />
+                    ))}
                   </div>
                 ) : null}
               </div>
@@ -132,77 +251,94 @@ export default function MenuThreeQuery({ data, pending }: { data: MenuData; pend
           })}
         </nav>
 
-        <div className="absolute right-4 flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 @min-[450px]:gap-3">
           <button
-            aria-controls="menu-three-search"
-            aria-expanded={searchOpen}
-            aria-label="Open search"
-            className="grid size-8 place-items-center rounded-sm border border-slate-200 p-0 transition hover:bg-slate-100"
+            aria-controls={`${id}-search`}
+            aria-expanded={panel === "search"}
+            aria-label={panel === "search" ? "Close search" : "Open search"}
+            className="grid size-9 cursor-pointer place-items-center rounded-full border border-[#f1c8c3] bg-linear-to-br from-[#fffdfa] to-[#ffede9] transition hover:text-[var(--menu-accent)]"
             onClick={() => {
-              setOpenItemId(null);
-              setSearchOpen(true);
+              close();
+              if (panel !== "search") setPanel("search");
             }}
             type="button"
           >
-            <Icon name="Search" />
+            <Icon name={panel === "search" ? "X" : "Search"} className="size-[18px]" />
           </button>
           {pending ? (
-            <span className="h-8 w-16 animate-pulse rounded-full bg-slate-100" />
-          ) : data.button.visible !== false ? (
+            <span className="h-9 w-20 animate-pulse rounded-full bg-[#ffede9]" />
+          ) : button.visible !== false ? (
             <Link
-              className={`menu-action-button inline-flex shrink-0 items-center gap-1.5 px-[var(--button-padding-x-mobile)] py-[var(--button-padding-y-mobile)] mx-[var(--button-margin-x-mobile)] my-[var(--button-margin-y-mobile)] text-sm font-semibold transition-colors md:px-[var(--button-padding-x-desktop)] md:py-[var(--button-padding-y-desktop)] md:mx-[var(--button-margin-x-desktop)] md:my-[var(--button-margin-y-desktop)] ${borderClass[data.button.border ?? "none"]} ${radiusClass[data.button.radius]}`}
-              href={data.button.url}
+              className={`menu-action-button inline-flex max-w-[40cqw] items-center gap-1.5 text-sm font-bold leading-5 transition hover:brightness-105 @min-[840px]:max-w-[18cqw] @min-[1100px]:max-w-[22cqw] ${borderClass[button.border ?? "none"]} ${radiusClass[button.radius]}`}
+              href={button.url}
+              onNavigate={(event) => {
+                if (openHomeDialog(button.url)) event.preventDefault();
+              }}
               style={{
-                ...buttonSpacing,
-                background: data.button.transparentBackground
-                  ? rgba(data.button.background, data.button.transparency)
-                  : data.button.background,
-                borderColor: data.button.foreground,
-                color: data.button.foreground,
+                ...buttonSpacingStyle(button),
+                background: button.transparentBackground
+                  ? rgba(button.background, button.transparency)
+                  : button.background === defaultData.button.background
+                    ? "linear-gradient(165deg,#fa4139 -15%,#e91b25 48%,#c30c24)"
+                    : button.background,
+                boxShadow: demo
+                  ? "0 4px 9px #a00b201a, inset 0 1px 1px #ffe7e65c, inset 0 -1px 2px #9c00102b"
+                  : undefined,
+                borderColor: button.foreground,
+                color: button.foreground,
               }}
             >
-              {data.button.showIcon && data.button.icon ? <Icon name={data.button.icon} /> : null}
-              {data.button.label}
+              {button.showIcon && button.icon ? (
+                <Icon name={button.icon} className="hidden size-4 shrink-0 @min-[400px]:block" />
+              ) : null}
+              {demo ? <span className="@min-[1100px]:hidden">Free Demo</span> : null}
+              <span className={demo ? "hidden @min-[1100px]:inline" : "truncate"}>{button.label}</span>
             </Link>
           ) : null}
           <button
-            aria-expanded={mobileOpen}
-            aria-label={mobileOpen ? "Close mobile menu" : "Open mobile menu"}
-            className="grid size-8 place-items-center rounded-sm border border-slate-200 p-0 md:hidden"
-            onClick={() => setMobileOpen((open) => !open)}
+            aria-controls={`${id}-mobile`}
+            aria-expanded={panel === "mobile"}
+            aria-label={panel === "mobile" ? "Close mobile menu" : "Open mobile menu"}
+            className="grid size-9 cursor-pointer place-items-center rounded-full text-[var(--menu-accent)] hover:bg-[#ffede9] @min-[840px]:hidden"
+            onClick={() => {
+              close();
+              if (panel !== "mobile") setPanel("mobile");
+            }}
             type="button"
           >
-            <Icon name={mobileOpen ? "X" : "Menu"} />
+            <Icon name={panel === "mobile" ? "X" : "Menu"} className="size-5" />
           </button>
         </div>
       </div>
 
-      {searchOpen ? (
+      {panel === "search" ? (
         <MenuSearchPanel
           accent={data.accent}
-          id="menu-three-search"
+          id={`${id}-search`}
           onClear={() => setQuery("")}
           onQueryChange={setQuery}
-          panelRef={searchRef}
           query={query}
           search={search}
         />
       ) : null}
 
-      <div className={mobilePanelClass}>
-        <nav className={mobileNavClass}>
+      {panel === "mobile" ? (
+        <nav
+          id={`${id}-mobile`}
+          aria-label="Mobile navigation"
+          className="absolute inset-x-0 top-full grid max-h-[75dvh] gap-1 overflow-auto border-y border-[#efc9c3] bg-[inherit] px-[4%] py-3 shadow-lg @min-[840px]:hidden"
+        >
           {mobileLinks
-            .slice(0, data.mobile.layout === "flex" ? (data.mobile.flexItems ?? 4) : undefined)
+            .slice(0, mobile.enabled && mobile.layout === "flex" ? (mobile.flexItems ?? 4) : undefined)
             .map((item) => (
               <MobileLink
-                align={data.mobile.layout === "flex" ? (data.mobile.flexTextAlign ?? "center") : undefined}
+                align={mobile.enabled && mobile.layout === "flex" ? (mobile.flexTextAlign ?? "center") : undefined}
                 item={item}
                 key={item.id}
-                onNavigate={() => setMobileOpen(false)}
               />
             ))}
         </nav>
-      </div>
+      ) : null}
     </header>
   );
 }
@@ -212,7 +348,6 @@ function MenuSearchPanel({
   id,
   onClear,
   onQueryChange,
-  panelRef,
   query,
   search,
 }: {
@@ -220,7 +355,6 @@ function MenuSearchPanel({
   id: string;
   onClear: () => void;
   onQueryChange: (query: string) => void;
-  panelRef: RefObject<HTMLElement | null>;
   query: string;
   search: ReturnType<typeof useSiteSearch>;
 }) {
@@ -228,13 +362,15 @@ function MenuSearchPanel({
   return (
     <section
       aria-label="Site search"
-      className="absolute inset-x-0 top-full z-20 border-b border-[#dce3ed] bg-white px-4 py-3 shadow-[0_14px_24px_rgba(15,23,42,0.06)]"
+      className="absolute inset-x-0 top-full z-20 max-h-[70dvh] overflow-auto border-b border-[#efc9c3] bg-white px-4 py-3 shadow-[0_14px_24px_rgba(15,23,42,0.06)]"
       id={id}
-      ref={panelRef}
       role="search"
     >
       <div className="mx-auto w-full max-w-2xl">
-        <div className="flex items-center gap-2 rounded-lg border border-[#dce3ed] bg-slate-50 p-1.5">
+        <form
+          action="/search"
+          className="flex items-center gap-2 rounded-full focus-within:ring-2 focus-within:ring-[var(--menu-accent)] border border-[#efc9c3] bg-[#fffaf7] p-1.5"
+        >
           <span className="pl-2">
             <Icon name="Search" />
           </span>
@@ -246,7 +382,10 @@ function MenuSearchPanel({
             className="min-w-0 flex-1 bg-transparent px-1 py-2 text-sm outline-none placeholder:text-slate-400"
             id={`${id}-input`}
             onChange={(event) => onQueryChange(event.target.value)}
-            placeholder="Search"
+            name="q"
+            required
+            minLength={3}
+            placeholder="Search courses and pages"
             type="text"
             value={query}
           />
@@ -261,7 +400,7 @@ function MenuSearchPanel({
               <Icon name="X" />
             </button>
           ) : null}
-        </div>
+        </form>
         {hasSearchQuery ? <MenuSearchResults query={query} search={search} /> : null}
       </div>
     </section>
@@ -272,7 +411,7 @@ function MenuSearchResults({ query, search }: { query: string; search: ReturnTyp
   const normalizedQuery = normalizeSearchQuery(query);
   const destination = `/search?q=${encodeURIComponent(normalizedQuery)}`;
   return (
-    <div className="mt-2 rounded-lg border border-[#dce3ed] bg-white p-2 text-sm text-slate-700 shadow-sm">
+    <div className="mt-2 rounded-lg border border-[#efc9c3] bg-white p-2 text-sm text-slate-700 shadow-sm">
       {search.isLoading ? <p className="px-2 py-1.5">Searching…</p> : null}
       {!search.isLoading && search.error ? <p className="px-2 py-1.5 text-red-700">{search.error}</p> : null}
       {!search.isLoading && !search.error && !search.items.length ? (
@@ -281,7 +420,7 @@ function MenuSearchResults({ query, search }: { query: string; search: ReturnTyp
       {!search.isLoading && !search.error
         ? search.items.slice(0, 6).map((item) => (
             <Link
-              className="block rounded-md px-2 py-2 transition hover:bg-slate-100"
+              className="block rounded-md px-2 py-2 transition hover:bg-[#fff0eb]"
               href={
                 item.scope === "page"
                   ? `/search/result?page=${encodeURIComponent(item.pageId)}&scope=page&q=${encodeURIComponent(normalizedQuery)}`
@@ -296,7 +435,7 @@ function MenuSearchResults({ query, search }: { query: string; search: ReturnTyp
         : null}
       {!search.isLoading && !search.error && search.total > 6 ? (
         <Link
-          className="mt-1 block rounded-md bg-slate-100 px-3 py-2 text-center font-medium hover:bg-slate-200"
+          className="mt-1 block rounded-md bg-[#fff0eb] px-3 py-2 text-center font-medium hover:bg-slate-200"
           href={destination}
         >
           Search Page
@@ -306,46 +445,24 @@ function MenuSearchResults({ query, search }: { query: string; search: ReturnTyp
   );
 }
 
-function useMenuSearch() {
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!searchOpen) return;
-    const handleOutsidePointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !searchRef.current?.contains(event.target)) {
-        setQuery("");
-        setSearchOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", handleOutsidePointerDown);
-    return () => document.removeEventListener("pointerdown", handleOutsidePointerDown);
-  }, [searchOpen]);
-
-  return { query, searchOpen, searchRef, setQuery, setSearchOpen };
-}
-
 function DropdownCard({ item }: { item: MenuLink }) {
   const children = item.children?.filter((child) => child.visible) ?? [];
   return (
-    <div className="group relative">
+    <div>
       <Link
-        className="flex min-h-[56px] items-center gap-2 rounded-xl bg-[#f5f6fb] px-4 py-2 text-[15px] font-medium text-slate-800 transition-colors hover:bg-[#eceff7]"
+        className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors hover:bg-[#fff0eb] hover:text-[var(--menu-accent)] ${item.id === "all-courses" ? "font-bold text-[var(--menu-accent)]" : "font-medium"}`}
         href={item.url}
+        onNavigate={(event) => {
+          if (openHomeDialog(item.url)) event.preventDefault();
+        }}
       >
         <MenuLinkVisual item={item} size="card" />
-        <span className="min-w-0 truncate">{item.label}</span>
-        {children.length ? (
-          <span className="ml-auto text-slate-400">
-            <Icon name="ChevronRight" />
-          </span>
-        ) : null}
+        {item.label}
       </Link>
       {children.length ? (
-        <div className="invisible absolute left-full top-0 z-10 w-72 border border-[#dce3ed] bg-white p-1.5 opacity-0 shadow-[0_12px_24px_rgba(15,23,42,0.12)] transition-opacity duration-200 ease-out group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+        <div className="ml-5 border-l border-[#efc9c3] pl-1">
           {children.map((child) => (
-            <SubSubmenuLink item={child} key={child.id} />
+            <DropdownCard item={child} key={child.id} />
           ))}
         </div>
       ) : null}
@@ -353,27 +470,7 @@ function DropdownCard({ item }: { item: MenuLink }) {
   );
 }
 
-function SubSubmenuLink({ item }: { item: MenuLink }) {
-  return (
-    <Link
-      className="flex min-h-10 items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-slate-700 transition-colors hover:bg-[#f5f6fb] hover:text-slate-950"
-      href={item.url}
-    >
-      <MenuLinkVisual item={item} size="sub" />
-      <span className="min-w-0 truncate">{item.label}</span>
-    </Link>
-  );
-}
-
-function MobileLink({
-  item,
-  align,
-  onNavigate,
-}: {
-  item: MenuLink;
-  align?: "left" | "center" | "right";
-  onNavigate: () => void;
-}) {
+function MobileLink({ item, align }: { item: MenuLink; align?: "left" | "center" | "right" }) {
   const [open, setOpen] = useState(false);
   const children = item.children?.filter((child) => child.visible) ?? [];
   const hasChildren = children.length > 0;
@@ -382,11 +479,13 @@ function MobileLink({
     : "justify-start text-left";
   return (
     <div className="w-full">
-      <div className="flex w-full items-center rounded-lg bg-slate-50">
+      <div className="flex w-full items-center rounded-lg font-bold">
         <Link
-          className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-3 text-sm transition-colors hover:bg-slate-100 ${alignment}`}
+          className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-3 text-sm transition-colors hover:bg-[#fff0eb] hover:text-[var(--menu-accent)] ${alignment}`}
           href={item.url}
-          onClick={onNavigate}
+          onNavigate={(event) => {
+            if (openHomeDialog(item.url)) event.preventDefault();
+          }}
         >
           <MenuLinkVisual item={item} size="sub" />
           <span className="min-w-0 truncate">{item.label}</span>
@@ -395,7 +494,7 @@ function MobileLink({
           <button
             aria-expanded={open}
             aria-label={`${open ? "Collapse" : "Expand"} ${item.label}`}
-            className="grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100"
+            className="grid size-10 shrink-0 place-items-center rounded-lg text-[var(--menu-accent)] transition-colors hover:bg-[#fff0eb] hover:text-[var(--menu-accent)]"
             onClick={() => setOpen((value) => !value)}
             type="button"
           >
@@ -405,12 +504,13 @@ function MobileLink({
       </div>
       {hasChildren ? (
         <div
+          inert={!open}
           className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-out ${open ? "mt-1 grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="ml-3 border-l border-slate-200 pl-2 pt-1">
+            <div className="ml-3 border-l border-[#efc9c3] pl-2 pt-1">
               {children.map((child) => (
-                <MobileLink item={child} key={child.id} onNavigate={onNavigate} />
+                <MobileLink item={child} key={child.id} />
               ))}
             </div>
           </div>
@@ -447,7 +547,7 @@ function MenuLinkVisual({ item, size }: { item: MenuLink; size: "main" | "card" 
     );
   if (item.showIcon && item.icon && iconMap[item.icon])
     return (
-      <span className="grid shrink-0 place-items-center text-slate-600">
+      <span className="grid shrink-0 place-items-center">
         <Icon name={item.icon} />
       </span>
     );
