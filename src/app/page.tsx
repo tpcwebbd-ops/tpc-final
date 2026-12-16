@@ -18,7 +18,7 @@ import { getPublishedPage } from "@/lib/pages/server";
 
 export async function generateMetadata(_props: object, parent: ResolvingMetadata): Promise<Metadata> {
   const page = await getPublishedPage("/");
-  return page ? getPublishedPageSeoMetadata(page, parent) : {};
+  return getPublishedPageSeoMetadata(page, parent);
 }
 
 export default function Home() {

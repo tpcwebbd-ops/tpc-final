@@ -241,6 +241,14 @@ function collection() {
   });
 }
 const rules = load("src/lib/dashboard/mcq-exams.ts");
+const social = load("src/lib/pages/social-metadata.ts", {
+  "server-only": {},
+  "@/app/api/lib/canonical-app-url": { getCanonicalAppUrl: () => new URL("https://www.tpc-eng.com") },
+});
+const previews = load("src/lib/pages/mcq-metadata.ts", {
+  "server-only": {},
+  "@/lib/pages/social-metadata": social,
+});
 const exams = collection(),
   batches = collection(),
   accounts = collection(),
@@ -1964,6 +1972,27 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal((await service.mcqExamResults(exam.id, 1, { batchId: two.id })).items[0].batchTitle, two.title);
     await assert.rejects(() => service.startMcqExam(exam.slug, "another", register(), code(one)), { status: 404 });
   });
+  await check("public preview cards use the batch, assessment kind and canonical origin", async () => {
+    for (const [code, expected] of [["001", "tpc-kids-batch-1.jpg"], ["002", "tpc-kids-batch-2.jpg"], ["00A", "practice-quiz.png"]]) {
+      const batch = parseInt(code, 36);
+      const path = `/q/B${batch}/PQ4`;
+      const meta = previews.mcqMetadata(path, { kind: "practice", number: 4, title: "Class 4" }, code);
+      assert.equal(meta.openGraph.title, "Practice Quiz 4");
+      assert.ok(meta.openGraph.description.includes(`Batch ${batch} · Class 4`));
+      assert.equal(meta.openGraph.images[0].url, `https://www.tpc-eng.com/og-images/${expected}`);
+      assert.equal(meta.openGraph.url, `https://www.tpc-eng.com${path}`);
+      assert.equal(meta.alternates.canonical, meta.openGraph.url);
+      assert.equal(meta.twitter.card, "summary_large_image");
+      assert.deepEqual(meta.twitter.images, meta.openGraph.images);
+      assert.equal(meta.robots.index, false);
+    }
+    const monthly = previews.mcqMetadata("/p/MT12", { kind: "monthly", number: 12 });
+    assert.equal(monthly.title, "Monthly Test 12");
+    assert.match(monthly.openGraph.images[0].url, /monthly-test\.png$/);
+    assert.equal(social.pageCard("/kids-spoken-english/class-materials"), "materials");
+    assert.equal(social.pageCard("/ielts-preparation"), "ielts");
+    assert.equal(social.canonicalPageUrl("/about-us", "http://localhost:3000/"), "https://www.tpc-eng.com/about-us");
+  });
   await check("new B/PQ pages preserve the context and reject invalid or unassigned codes", async () => {
     const batch = await service.saveMcqBatch({ title: "Route test" });
     const exam = await service.saveMcqExam({ ...input(1), batchId: batch.id });
@@ -1979,10 +2008,12 @@ async function finish(exam, token, registration = register(), batchCode) {
         },
       },
       "@/components/mcq/McqStudentExam": { default: component },
+      "@/lib/pages/mcq-metadata": previews,
       "@/lib/services/mcq-exams": service,
     };
-    const standalone = load("src/app/p/[code]/page.tsx", imports).default;
-    const batchPage = load("src/app/q/[code]/[quiz]/page.tsx", imports).default;
+    const { default: standalone, generateMetadata: standaloneMeta } = load("src/app/p/[code]/page.tsx", imports);
+    const { default: batchPage, generateMetadata: batchMeta } = load("src/app/q/[code]/[quiz]/page.tsx", imports);
+    const { generateMetadata: slugMeta } = load("src/app/mcq/[slug]/page.tsx", imports);
     const b = `B${parseInt(batchCode, 36)}`;
     const q = `PQ${parseInt(quizCode, 36)}`;
     assert.equal((await standalone({ params: Promise.resolve({ code: q }) })).props.slug, exam.slug);
@@ -1990,6 +2021,19 @@ async function finish(exam, token, registration = register(), batchCode) {
     const page = await batchPage({ params: Promise.resolve({ code: b, quiz: batchQuiz }) });
     assert.equal(page.props.slug, exam.slug);
     assert.equal(page.props.batchCode, batchCode);
+    const preview = await batchMeta({ params: Promise.resolve({ code: b, quiz: batchQuiz }) });
+    assert.equal(preview.title, `Practice Quiz ${batchQuizNumber}`);
+    assert.ok(preview.description.includes(exam.title));
+    assert.equal((await standaloneMeta({ params: Promise.resolve({ code: q }) })).title, `Practice Quiz ${parseInt(quizCode, 36)}`);
+    const direct = await slugMeta({
+      params: Promise.resolve({ slug: exam.slug }),
+      searchParams: Promise.resolve({ batch: batchCode, mobile: "private", token: "secret" }),
+    });
+    assert.equal(direct.title, preview.title);
+    assert.equal(direct.openGraph.url, `https://www.tpc-eng.com/mcq/${exam.slug}?batch=${batchCode}`);
+    assert.doesNotMatch(JSON.stringify(direct), /Question 1|private|secret|correctOptionIndex/);
+    const draft = await service.saveMcqExam({ ...input(1), title: "Draft subject", status: "draft" });
+    assert.equal((await service.mcqShareDetails({ slug: draft.slug })).title, undefined);
     await assert.rejects(() => batchPage({ params: Promise.resolve({ code: "B0", quiz: q }) }), /not found/);
     await assert.rejects(() => batchPage({ params: Promise.resolve({ code: b, quiz: "PQ99999" }) }), /not found/);
     const shortLinks = load("src/lib/dashboard/mcq-short-link.ts");

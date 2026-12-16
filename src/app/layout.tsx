@@ -19,8 +19,10 @@ import { ScrollTransition } from "@/components/ScrollTransition";
 import TopBanner from "@/components/topbanner/TopBanner";
 import { GlobalToast } from "@/components/ui/global-toast";
 import WhatsAppButton from "@/components/whatsapp/WhatsAppButton";
+import { socialMetadata } from "@/lib/pages/social-metadata";
 import { getSeoSettings } from "@/lib/services/seo-settings";
 import { ReduxProvider } from "@/redux/app/provider";
+
 import "./globals.css";
 import SEOSection from "./SEOSection";
 
@@ -44,25 +46,13 @@ export async function generateMetadata(): Promise<Metadata> {
   const description =
     setting?.description ||
     "TestPrep Center (TPC) is Bangladesh's online learning platform for IELTS preparation, study-abroad guidance, and kids' spoken English courses.";
-  const images = setting?.socialImage ? [setting.socialImage] : undefined;
   return {
     metadataBase: getCanonicalAppUrl(),
-    title,
-    description,
+    ...socialMetadata({ title, description, socialImage: setting?.socialImage }),
     applicationName: "TestPrep Center",
     icons: { icon: "/Logo.png" },
     appleWebApp: { capable: true, statusBarStyle: "default", title: "TestPrep Center" },
     formatDetection: { telephone: false },
-    openGraph: {
-      title,
-      description,
-      type: "website",
-      siteName: "TestPrep Center",
-      ...(setting?.canonicalUrl ? { url: setting.canonicalUrl } : {}),
-      ...(images ? { images } : {}),
-    },
-    twitter: { card: "summary_large_image", title, description, ...(images ? { images } : {}) },
-    ...(setting?.canonicalUrl ? { alternates: { canonical: setting.canonicalUrl } } : {}),
   };
 }
 

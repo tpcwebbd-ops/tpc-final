@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 
 const contentSecurityPolicyReportOnly = [
   "default-src 'self'",
@@ -20,6 +21,11 @@ const contentSecurityPolicyReportOnly = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // Extend Next's built-in list so link previews receive metadata in the initial head.
+  htmlLimitedBots: new RegExp(
+    `${HTML_LIMITED_BOT_UA_RE.source}|TelegramBot|meta-externalagent|meta-externalfetcher`,
+    "i",
+  ),
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "i.ibb.co" },

@@ -6,10 +6,17 @@
 
 import type { Metadata } from "next";
 
+import { socialMetadata } from "@/lib/pages/social-metadata";
+
 import StudentResultSearch from "./student-result-search";
 
 export const metadata: Metadata = {
-  title: "Student Results | TestPrep Center",
+  ...socialMetadata({
+    title: "Student Results | TestPrep Center",
+    description: "Look up your quiz and test results with Test Preparation Center.",
+    path: "/result/student",
+    card: "results",
+  }),
   robots: { index: false, follow: false },
 };
 

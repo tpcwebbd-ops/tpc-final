@@ -10,42 +10,37 @@ import "server-only";
 
 import type { Metadata, ResolvingMetadata } from "next";
 
+import { pageCard, siteName, socialMetadata } from "@/lib/pages/social-metadata";
 import { getSeoSettings } from "@/lib/services/seo-settings";
 
 export async function getPublishedPageSeoMetadata(
-  page: { id: string; title: string; description: string },
+  page: { id: string; title: string; description: string; path: string } | null,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  const [setting, layoutSetting, inherited] = await Promise.all([
-    getSeoSettings({ type: "page", pageId: page.id }),
-    getSeoSettings({ type: "layout" }),
+  // The homepage also exists without a published CMS record.
+  const path = page?.path ?? "/";
+  const card = pageCard(path);
+  const [setting, inherited] = await Promise.all([
+    page ? getSeoSettings({ type: "page", pageId: page.id }) : null,
     parent,
   ]);
-  const layoutTitle = typeof layoutSetting?.title === "string" ? layoutSetting.title : "";
-  const layoutDescription = typeof layoutSetting?.description === "string" ? layoutSetting.description : "";
-  const title = setting?.title || layoutTitle || page.title;
-  const description = setting?.description || layoutDescription || page.description;
-  const image = setting?.socialImage;
-  const openGraph = {
-    ...(inherited.openGraph ?? {}),
+  const home = path === "/";
+  const title = setting?.title || (!home && page?.title) || inherited.title?.absolute || siteName;
+  const description = setting?.description || (!home && page?.description) || inherited.description || siteName;
+  const metadata = socialMetadata({
     title,
     description,
-    ...(setting?.canonicalUrl ? { url: setting.canonicalUrl } : {}),
-    ...(image ? { images: [image] } : {}),
-  };
-  const twitter = {
-    ...(inherited.twitter ?? {}),
-    title,
-    description,
-    ...(image ? { images: [image] } : {}),
-  };
-  const canonical = setting?.canonicalUrl;
-
-  return {
-    title,
-    description,
-    openGraph,
-    twitter,
-    ...(canonical ? { alternates: { canonical } } : {}),
-  };
+    path,
+    card,
+    canonicalUrl: setting?.canonicalUrl,
+    socialImage: setting?.socialImage,
+  });
+  if (card === "default" && !setting?.socialImage && inherited.openGraph?.images) {
+    return {
+      ...metadata,
+      openGraph: { ...metadata.openGraph, images: inherited.openGraph.images },
+      twitter: { ...metadata.twitter, images: inherited.openGraph.images },
+    };
+  }
+  return metadata;
 }

@@ -174,16 +174,38 @@ async function ensureShortCode<T extends McqExamDocument | McqBatchDocument>(
   return { ...document, shortCode: current.shortCode };
 }
 
+// Keep the share lookup independent of questions, attempts and student sessions.
+const shareProjection = { slug: 1, title: 1, kind: 1, status: 1, shortCode: 1, batchIds: 1, batchId: 1 };
+
+function shareDetails(exam: Pick<McqExamDocument, "slug" | "title" | "status" | "kind">, number?: number) {
+  return {
+    slug: exam.slug,
+    title: exam.status === "draft" ? undefined : exam.title,
+    kind: exam.kind ?? "practice",
+    number,
+  };
+}
+
+export async function mcqShareDetails(key: { slug: string } | { shortCode: string }, batchCode?: string) {
+  if (batchCode && !/^[0-9A-Z]{3}$/.test(batchCode)) return null;
+  const exam = await mcqExamsCollection().findOne({ ...key, deleting: { $ne: true } }, { projection: shareProjection });
+  if (!exam) return null;
+  if (batchCode) {
+    const batch = await mcqBatchesCollection().findOne({ shortCode: batchCode }, { projection: { id: 1 } });
+    if (!batch || !(exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id)) return null;
+    // Six-character redirects need only the slug and membership check.
+    if ("shortCode" in key) return shareDetails(exam);
+    const link = await mcqBatchLinksCollection().findOne({ batchId: batch.id, examId: exam._id });
+    return shareDetails(exam, link?.number);
+  }
+  return shareDetails(exam, exam.shortCode ? parseInt(exam.shortCode, 36) : undefined);
+}
+
 export async function mcqSlugFromSixCharacterCode(code: string): Promise<string | null> {
   if (!/^[0-9A-Z]{6}$/.test(code)) return null;
-  const batchCode = code.slice(0, 3);
-  const exam = await mcqExamsCollection().findOne({ shortCode: code.slice(3), deleting: { $ne: true } });
-  if (!exam) return null;
-  if (batchCode !== "000") {
-    const batch = await mcqBatchesCollection().findOne({ shortCode: batchCode });
-    if (!batch || !(exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id)) return null;
-  }
-  return exam.slug;
+  const batch = code.slice(0, 3);
+  const details = await mcqShareDetails({ shortCode: code.slice(3) }, batch === "000" ? undefined : batch);
+  return details?.slug ?? null;
 }
 // Each batch and assessment type has an independent namespace. The document ID
 // enforces uniqueness even when administrators assign assessments concurrently.
@@ -217,15 +239,29 @@ async function initializeBatchLinks(batchId: string) {
   for (const exam of exams.filter((item) => !item.shortCode)) await reserveBatchLink(exam, batchId);
 }
 
-export async function mcqBatchLinkTarget(batchCode: string, kind: McqExamKind, number: number) {
-  const batch = await mcqBatchesCollection().findOne({ shortCode: batchCode });
+export async function mcqBatchLinkDetails(batchCode: string, kind: McqExamKind, number: number) {
+  const batch = await mcqBatchesCollection().findOne({ shortCode: batchCode }, { projection: { id: 1 } });
   if (!batch) return null;
-  await ensureMcqIndexes();
-  await initializeBatchLinks(batch.id);
-  const link = await mcqBatchLinksCollection().findOne({ _id: `${batch.id}:${kind}:${number}` });
+  const key = { _id: `${batch.id}:${kind}:${number}` };
+  let link = await mcqBatchLinksCollection().findOne(key);
+  if (!link) {
+    // Only legacy batches without reserved links need initialization on read.
+    await ensureMcqIndexes();
+    await initializeBatchLinks(batch.id);
+    link = await mcqBatchLinksCollection().findOne(key);
+  }
   if (!link) return null;
-  const exam = await mcqExamsCollection().findOne({ _id: link.examId, deleting: { $ne: true } });
-  return exam && (exam.kind ?? "practice") === kind && (exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id) ? exam.slug : null;
+  const exam = await mcqExamsCollection().findOne(
+    { _id: link.examId, deleting: { $ne: true } },
+    { projection: shareProjection },
+  );
+  if (!exam || (exam.kind ?? "practice") !== kind) return null;
+  if (!(exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id)) return null;
+  return shareDetails(exam, number);
+}
+
+export async function mcqBatchLinkTarget(batchCode: string, kind: McqExamKind, number: number) {
+  return (await mcqBatchLinkDetails(batchCode, kind, number))?.slug ?? null;
 }
 
 async function batchLinkNumbers(exam: McqExamDocument) {

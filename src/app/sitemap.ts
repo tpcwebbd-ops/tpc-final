@@ -11,10 +11,10 @@ import "server-only";
 import type { MetadataRoute } from "next";
 import { unstable_cache } from "next/cache";
 
-import { getCanonicalAppUrl } from "@/app/api/lib/canonical-app-url";
 import { pagesCollection } from "@/lib/models/pages";
 import { seoSettingsCollection, type SeoSettingsRecord } from "@/lib/models/site-settings";
 import { normalizePagePath } from "@/lib/pages/server";
+import { canonicalPageUrl } from "@/lib/pages/social-metadata";
 
 const nonIndexablePathPrefixes = [
   "/api",
@@ -61,32 +61,13 @@ const getCachedCmsEntries = unstable_cache(
         item as Pick<SeoSettingsRecord, "targetKey" | "canonicalUrl" | "updatedAt">,
       ]),
     );
-    const layoutCanonical = settingsByTarget.get("layout")?.canonicalUrl;
-    const canonicalOrigin = getCanonicalAppUrl();
     const byUrl = new Map<string, MetadataRoute.Sitemap[number]>();
 
     for (const page of pages) {
       if (!isIndexableCmsPath(page.path)) continue;
       const pageSetting = settingsByTarget.get(`page:${page.id}`);
-      const canonical = pageSetting?.canonicalUrl || layoutCanonical;
-      let url = new URL(page.path, canonicalOrigin);
-      if (canonical) {
-        try {
-          const configuredCanonical = new URL(canonical);
-          if (
-            configuredCanonical.origin !== canonicalOrigin.origin ||
-            configuredCanonical.username ||
-            configuredCanonical.password ||
-            configuredCanonical.search ||
-            configuredCanonical.hash ||
-            !isIndexableCanonicalPath(configuredCanonical.pathname)
-          )
-            continue;
-          url = configuredCanonical;
-        } catch {
-          continue;
-        }
-      }
+      const url = new URL(canonicalPageUrl(page.path, pageSetting?.canonicalUrl));
+      if (!isIndexableCanonicalPath(url.pathname)) continue;
       const pageModified = new Date(page.updatedAt);
       const settingModified = pageSetting?.updatedAt ?? new Date(0);
       const lastModified = pageModified > settingModified ? pageModified : settingModified;
