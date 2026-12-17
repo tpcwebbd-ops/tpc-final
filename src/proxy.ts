@@ -51,7 +51,7 @@ export async function proxy(request: NextRequest) {
 
   if (pathname === "/dashboard/course/mcq" && request.method === "GET") {
     const target = request.nextUrl.clone();
-    target.pathname = "/dashboard/practice-quiz";
+    target.pathname = "/dashboard/quiz";
     return NextResponse.redirect(target);
   }
 

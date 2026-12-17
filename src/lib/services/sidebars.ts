@@ -9,6 +9,7 @@ import "server-only";
 import { randomUUID } from "crypto";
 
 import { getCache, invalidateDashboardCache, redisKeys, setCache } from "@/app/api/lib/redis";
+import { normalizeQuizSidebar } from "@/lib/dashboard/quiz-sidebar";
 import { isRetiredDashboardRoute, removeRetiredSidebarDescendants } from "@/lib/dashboard/retired-routes";
 import {
   clearSidebarPermissions,
@@ -62,7 +63,7 @@ export async function listSidebars(allowedSidebarIds: string[], includeInventory
       item.url !== "/dashboard/admin/customer" &&
       (includeInventory || visibleIds.has(item.id)),
   );
-  return { items: visibleItems };
+  return { items: visibleItems.map(normalizeQuizSidebar) };
 }
 
 export async function addSidebar(

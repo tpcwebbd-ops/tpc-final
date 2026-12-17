@@ -1367,48 +1367,49 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.ok(!attempts.rows.some((row) => row.examId === exam.id));
     }
   });
-  function loadPracticeQuizHome(permissions) {
+  function loadQuizHome(permissions) {
     const grid = load("src/components/dashboard-ui/DashboardSectionGrid.tsx", {
       "next/link": { default: (props) => React.createElement("a", props) },
     });
-    return load("src/app/dashboard/practice-quiz/page.tsx", {
+    return load("src/app/dashboard/quiz/page.tsx", {
       "@/components/dashboard-ui/DashboardSectionGrid": grid,
       "@/components/ui/loading-state": loading,
       "@/lib/dashboard/use-dashboard-permissions": {
         useDashboardPermissions: (path) => {
-          assert.equal(path, "/dashboard/practice-quiz");
+          assert.equal(path, "/dashboard/quiz");
           return permissions;
         },
       },
     }).default;
   }
-  await check("Practice Quiz shows seven dashboard cards with direct links and respects read access", async () => {
-    const Page = loadPracticeQuizHome({ can: (action) => action === "read" });
+  await check("Quiz shows seven dashboard cards with direct links and respects read access", async () => {
+    const Page = loadQuizHome({ can: (action) => action === "read" });
     const html = renderToStaticMarkup(React.createElement(Page));
     const links = [...html.matchAll(/<a [^>]+>.*?<\/a>/g)].map(([link]) => link);
     const expected = [
-      ["Summary", "summary"],
+      ["Summary", "summery"],
       ["Batch", "batch"],
       ["Practice Quiz", "practice-quiz"],
       ["Monthly Test", "monthly-test"],
       ["Word Book", "word-book"],
-      ["Result", "results"],
+      ["Result", "result"],
       ["Students", "students"],
     ];
     assert.equal(links.length, expected.length);
     expected.forEach(([name, path], index) => {
-      assert.ok(links[index].includes('href="/dashboard/practice-quiz/' + path + '"'), path);
+      assert.ok(links[index].includes('href="/dashboard/quiz/' + path + '"'), path);
       assert.ok(links[index].includes(">" + name + "</span>"), name);
       assert.ok(links[index].includes("<svg"));
-      assert.ok(fs.existsSync("src/app/dashboard/practice-quiz/" + path + "/page.tsx"));
+      assert.ok(fs.existsSync("src/app/dashboard/quiz/" + path + "/page.tsx"));
     });
     assert.ok(html.includes("7 sections"));
+    assert.match(html, /<h1[^>]*>Quiz<\/h1>/);
     assert.doesNotMatch(html, /role="tablist"|<table|Open the new Practice Quiz pages/);
-    assert.equal(social.pageCard("/dashboard/practice-quiz/word-book"), "workbook");
-    const Denied = loadPracticeQuizHome({ can: () => false });
+    assert.equal(social.pageCard("/dashboard/quiz/word-book"), "workbook");
+    const Denied = loadQuizHome({ can: () => false });
     const restricted = renderToStaticMarkup(React.createElement(Denied));
     assert.doesNotMatch(restricted, /<a /);
-    assert.match(restricted, /Read permission/);
+    assert.match(restricted, /Read permission for Quiz/);
   });
   await check("all seven standalone pages omit the shared menu and retain their own content and actions", async () => {
     let canCreate = true;
@@ -1430,15 +1431,15 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": { useGetMcqExamQuery: () => ({}) },
     });
     for (const [path, content, action] of [
-      ["summary", "Summary content"],
+      ["summery", "Summary content"],
       ["batch", "Batch content", "New batch"],
       ["practice-quiz", "Library practice", "New practice quiz"],
       ["monthly-test", "Library monthly", "New monthly test"],
       ["word-book", "Library workbook", "New Word Book"],
-      ["results", "b/q"],
+      ["result", "b/q"],
       ["students", "Students content"],
     ]) {
-      const Page = load("src/app/dashboard/practice-quiz/" + path + "/page.tsx", {
+      const Page = load("src/app/dashboard/quiz/" + path + "/page.tsx", {
         "@/components/mcq/McqSubpage": subpage,
         "@/components/ui/loading-state": loading,
       }).default;
@@ -1750,7 +1751,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.notEqual(replacementCode, quizCode);
   });
   await check("the page uses the shared loading state while permissions are loading", async () => {
-    const Page = loadPracticeQuizHome({ isSessionPending: true, can: () => false });
+    const Page = loadQuizHome({ isSessionPending: true, can: () => false });
     const html = renderToStaticMarkup(React.createElement(Page));
     assert.ok(html.includes('role="status"'));
     assert.ok(!html.includes("Read permission"));

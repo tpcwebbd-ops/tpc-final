@@ -1,4 +1,4 @@
-/* setting up the Word Book library */
+/* setting up the Quiz dashboard's Word Book library */
 import { Suspense } from "react";
 
 import McqSubpage from "@/components/mcq/McqSubpage";

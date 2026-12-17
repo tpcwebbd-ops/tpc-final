@@ -1,6 +1,6 @@
 /*
 |-----------------------------------------
-| setting up Practice Quiz summary charts and activity
+| setting up Quiz summary charts and activity
 |-----------------------------------------
 */
 
@@ -13,6 +13,7 @@ import { useId, useState } from "react";
 import {
   MCQ_KINDS,
   MCQ_TYPES,
+  mcqDashboardPaths,
   mcqDate,
   mcqExamStatus,
   type McqAttemptSummary,
@@ -23,7 +24,6 @@ import { useGetMcqResultsQuery, useGetMcqStudentsQuery } from "@/redux/features/
 
 import { McqError } from "./mcq-ui";
 
-const base = "/dashboard/practice-quiz";
 const panel = "min-w-0 rounded-xm border border-[#eadfca] bg-white p-4 sm:p-5";
 const selectStyle =
   "cursor-pointer rounded-xm border border-[#eadfca] bg-[#fffaf3] px-2 py-1.5 text-xs font-medium text-stone-700";
@@ -53,7 +53,7 @@ export default function McqSummaryOverview({
       caption: `${format(stats?.students)} submitted at least once`,
       icon: UsersRound,
       color: "bg-amber-100 text-amber-800",
-      href: `${base}/students`,
+      href: mcqDashboardPaths.students,
     },
     {
       title: "Completed attempts",
@@ -63,7 +63,7 @@ export default function McqSummaryOverview({
         : "Across all assessments",
       icon: ClipboardCheck,
       color: "bg-teal-100 text-teal-800",
-      href: `${base}/results`,
+      href: mcqDashboardPaths.results,
     },
     {
       title: "Assessments",
@@ -79,7 +79,7 @@ export default function McqSummaryOverview({
       caption: `${format(unassigned)} unassigned assessments`,
       icon: Layers,
       color: "bg-rose-100 text-rose-800",
-      href: `${base}/batch`,
+      href: mcqDashboardPaths.batch,
     },
   ];
 
@@ -87,8 +87,8 @@ export default function McqSummaryOverview({
     <div className="@container space-y-5 text-stone-900">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link href={base} className="text-xs font-semibold uppercase tracking-[.16em] text-amber-800 hover:underline">
-            Practice Quiz
+          <Link href={mcqDashboardPaths.home} className="text-xs font-semibold uppercase tracking-[.16em] text-amber-800 hover:underline">
+            Quiz
           </Link>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">Summary</h2>
         </div>
@@ -136,7 +136,7 @@ export default function McqSummaryOverview({
         <section className={panel}>
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-semibold">Recent results</h3>
-            <Link className="text-xs font-semibold text-amber-800 hover:underline" href={`${base}/results`}>
+            <Link className="text-xs font-semibold text-amber-800 hover:underline" href={mcqDashboardPaths.results}>
               View all results
             </Link>
           </div>
@@ -183,7 +183,7 @@ export default function McqSummaryOverview({
             {stats?.topBatches.map((batch, index) => (
               <li key={batch.id}>
                 <Link
-                  href={`${base}/results?batch=${encodeURIComponent(batch.id)}`}
+                  href={`${mcqDashboardPaths.results}?batch=${encodeURIComponent(batch.id)}`}
                   className="group flex items-center gap-3 py-2.5 hover:text-amber-800"
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-xm bg-amber-50 text-sm font-semibold text-amber-900">

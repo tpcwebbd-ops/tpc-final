@@ -14,6 +14,7 @@ import { authorizeDashboardRequest } from "@/app/api/lib/dashboard-authorization
 import { getCache, invalidateDashboardCache, redisKeys, setCache } from "@/app/api/lib/redis";
 import { leadRole } from "@/lib/dashboard/leads";
 import { councilorPermission } from "@/lib/dashboard/permissions";
+import { normalizeQuizSidebar } from "@/lib/dashboard/quiz-sidebar";
 import { removeRetiredSidebarDescendants } from "@/lib/dashboard/retired-routes";
 import { sanitizeRoleDescription } from "@/lib/security/role-description";
 
@@ -50,7 +51,7 @@ function visibleRoleSidebars(sidebars: Sidebar[]) {
       }
     }
   }
-  return availableSidebars.filter((sidebar) => !removedIds.has(sidebar.id));
+  return availableSidebars.filter((sidebar) => !removedIds.has(sidebar.id)).map(normalizeQuizSidebar);
 }
 function serialize(role: Role) {
   return {

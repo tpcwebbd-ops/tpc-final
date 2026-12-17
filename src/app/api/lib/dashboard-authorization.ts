@@ -19,6 +19,7 @@ import {
   type DashboardOperation,
   type DashboardPermission,
 } from "@/lib/dashboard/permissions";
+import { normalizeQuizSidebar } from "@/lib/dashboard/quiz-sidebar";
 import { isRetiredDashboardRoute, removeRetiredSidebarDescendants } from "@/lib/dashboard/retired-routes";
 import { accessesCollection, rolesCollection, sidebarsCollection } from "@/lib/models/auth";
 
@@ -145,7 +146,7 @@ export async function getDashboardAccessState(session: SessionUser): Promise<Das
       message: "Your assigned role no longer exists.",
     };
 
-  const sidebars = removeRetiredSidebarDescendants(savedSidebars);
+  const sidebars = removeRetiredSidebarDescendants(savedSidebars).map(normalizeQuizSidebar);
   const role = savedRole;
   const leadsRole = leadRole(role?.name);
   const sidebarPermissions = sidebars.map((sidebar) => ({
@@ -235,8 +236,8 @@ function apiResourcePaths(pathname: string, method: string): string[] | null {
     categories: ["/dashboard/category"],
     coupons: ["/dashboard/coupon"],
     courses: ["/dashboard/course"],
-    mcq: ["/dashboard/practice-quiz"],
-    "practice-quiz": ["/dashboard/practice-quiz"],
+    mcq: ["/dashboard/quiz"],
+    "practice-quiz": ["/dashboard/quiz"],
     "my-course": ["/dashboard/my-course"],
     students: ["/dashboard/students"],
     navigation: ["/dashboard/developer/navigation"],

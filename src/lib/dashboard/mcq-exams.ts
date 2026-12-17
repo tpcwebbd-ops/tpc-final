@@ -20,6 +20,18 @@ export function isMcqExamKind(value: unknown): value is McqExamKind {
   return MCQ_KINDS.some((kind) => kind === value);
 }
 
+const quizHome = "/dashboard/quiz";
+export const mcqDashboardPaths = {
+  home: quizHome,
+  summary: `${quizHome}/summery`,
+  batch: `${quizHome}/batch`,
+  practice: `${quizHome}/${MCQ_TYPES.practice.path}`,
+  monthly: `${quizHome}/${MCQ_TYPES.monthly.path}`,
+  workbook: `${quizHome}/${MCQ_TYPES.workbook.path}`,
+  results: `${quizHome}/result`,
+  students: `${quizHome}/students`,
+} as const;
+
 export const mcqSections = [
   { id: "summary", label: "Summary" },
   { id: "batch", label: "Batch" },

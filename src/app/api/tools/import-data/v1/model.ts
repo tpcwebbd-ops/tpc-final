@@ -6,6 +6,7 @@
 
 import "server-only";
 
+import { normalizeQuizSidebar } from "@/lib/dashboard/quiz-sidebar";
 import { database } from "@/lib/db";
 import type { ImportPageVariant } from "@/lib/defaults/import-data";
 
@@ -51,6 +52,7 @@ const importPages = () => database().collection<ImportSitePage>("pages");
 export const findImportSidebars = () =>
   importSidebars()
     .find({}, { projection: { id: 1, name: 1, url: 1, icon: 1, parentId: 1, position: 1, importSource: 1 } })
+    .map(normalizeQuizSidebar)
     .toArray();
 
 export const updateImportSidebar = (id: string, changes: Partial<ImportSidebar>) =>

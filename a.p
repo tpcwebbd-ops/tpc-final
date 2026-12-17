@@ -57,4 +57,14 @@ Look all of 6 sub-path.
     - /dashboard/practice-quiz/result 
     - /dashboard/practice-quiz/students 
     
-Please use Global loader in those 6 tabs. 
+I Want to rename all of those like
+
+    - /dashboard/quiz/summery
+    - /dashboard/quiz/batch 
+    - /dashboard/quiz/practice-quiz 
+    - /dashboard/quiz/monthly-test 
+    - /dashboard/quiz/word-book 
+    - /dashboard/quiz/result 
+    - /dashboard/quiz/students 
+
+    Now your task is update all path and also update innter text if needed.

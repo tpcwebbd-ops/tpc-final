@@ -21,7 +21,7 @@ import McqPdfImportDialog from "@/components/mcq/McqPdfImportDialog";
 import McqResults from "@/components/mcq/McqResults";
 import McqStudents from "@/components/mcq/McqStudents";
 import { LoadingState } from "@/components/ui/loading-state";
-import { MCQ_TYPES, isMcqExamKind, type mcqSections } from "@/lib/dashboard/mcq-exams";
+import { MCQ_TYPES, isMcqExamKind, mcqDashboardPaths, type mcqSections } from "@/lib/dashboard/mcq-exams";
 import type { McqBatchOption, McqExam, McqExamInput, McqExamKind, McqQuestion } from "@/lib/dashboard/mcq-exams";
 import { useDashboardPermissions } from "@/lib/dashboard/use-dashboard-permissions";
 import { useGetMcqExamQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
@@ -31,7 +31,7 @@ type Tab = (typeof mcqSections)[number]["id"];
 export default function McqSubpage({ tab }: { tab: Tab }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const permissions = useDashboardPermissions("/dashboard/practice-quiz");
+  const permissions = useDashboardPermissions(mcqDashboardPaths.home);
   const [editing, setEditing] = useState<{ id: string; kind: McqExamKind; view?: boolean; draft?: McqExamInput; original?: McqExam } | null>(null);
   const [failedSaves, setFailedSaves] = useState<{ key: string; input: McqExamInput; exam?: McqExam }[]>([]);
   const [failedBatches, setFailedBatches] = useState<{ key: string; title: string; batch?: McqBatchOption }[]>([]);
@@ -45,10 +45,10 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
   const results = (batchId: string, quizId?: string) => {
     const params = new URLSearchParams({ batch: batchId });
     if (quizId) params.set("quiz", quizId);
-    router.push(`/dashboard/practice-quiz/results?${params}`);
+    router.push(`${mcqDashboardPaths.results}?${params}`);
   };
   if (permissions.isSessionPending || (permissions.isLoading && !permissions.data))
-    return <LoadingState label="Loading practice quiz" />;
+    return <LoadingState label="Loading quiz dashboard" />;
   return (
     <main className="mcq-dashboard min-h-[calc(100vh-65px)] flex-1 bg-[#fffaf0] px-4 py-6 sm:px-6 lg:px-10">
       <section className="mx-auto max-w-[1500px] rounded-xm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-7">
@@ -72,7 +72,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
           </div>
         ))}
         {!permissions.can("read") ? (
-          <p className="text-sm text-stone-600">Read permission for Courses is required to view batches and results.</p>
+          <p className="text-sm text-stone-600">Read permission for Quiz is required to view this section.</p>
         ) : editing ? (
           <>
             {editing.id !== "new" && exam.isFetching && !exam.currentData && !editing.original && (

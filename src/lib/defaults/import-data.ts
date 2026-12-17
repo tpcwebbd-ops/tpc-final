@@ -90,7 +90,7 @@ export const sidebarDefaults: ImportSidebarDefault[] = [
   { name: "Students", url: "/dashboard/students", icon: "Users" },
   { name: "Coupons", url: "/dashboard/coupon", icon: "Tag" },
   { name: "Install", url: "/dashboard/install", icon: "Download" },
-  { name: "Practice Quiz", url: "/dashboard/practice-quiz", icon: "FileText" },
+  { name: "Quiz", url: "/dashboard/quiz", icon: "FileText" },
 ];
 export const pageDefaults: ImportPageDefault[] = [
   {

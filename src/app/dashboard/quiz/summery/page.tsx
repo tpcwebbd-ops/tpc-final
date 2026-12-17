@@ -1,6 +1,6 @@
 /*
 |-----------------------------------------
-| setting up Practice Quiz section page
+| setting up Quiz section page
 |-----------------------------------------
 */
 
@@ -10,5 +10,5 @@ import McqSubpage from "@/components/mcq/McqSubpage";
 import { LoadingState } from "@/components/ui/loading-state";
 
 export default function Page() {
-  return <Suspense fallback={<LoadingState label="Loading practice quiz" />}><McqSubpage tab="monthly" /></Suspense>;
+  return <Suspense fallback={<LoadingState label="Loading summary" />}><McqSubpage tab="summary" /></Suspense>;
 }

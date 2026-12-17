@@ -1,6 +1,6 @@
 /*
 |-----------------------------------------
-| setting up Practice Quiz section page
+| setting up Quiz section page
 |-----------------------------------------
 */
 

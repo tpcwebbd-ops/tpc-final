@@ -7,5 +7,5 @@
 import { redirect } from "next/navigation";
 
 export default function LegacyMcqPage() {
-  redirect("/dashboard/practice-quiz");
+  redirect("/dashboard/quiz");
 }

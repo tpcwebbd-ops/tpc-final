@@ -44,18 +44,23 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
-        source: "/dashboard/practice-quiz/summery",
-        destination: "/dashboard/practice-quiz/summary",
-        permanent: false,
+        source: "/dashboard/practice-quiz/summary",
+        destination: "/dashboard/quiz/summery",
+        permanent: true,
       },
       {
-        source: "/dashboard/practice-quiz/result",
-        destination: "/dashboard/practice-quiz/results",
-        permanent: false,
+        source: "/dashboard/practice-quiz/results",
+        destination: "/dashboard/quiz/result",
+        permanent: true,
       },
       {
         source: "/dashboard/practice-quiz/workbook-quiz",
-        destination: "/dashboard/practice-quiz/word-book",
+        destination: "/dashboard/quiz/word-book",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/practice-quiz/:path*",
+        destination: "/dashboard/quiz/:path*",
         permanent: true,
       },
     ];

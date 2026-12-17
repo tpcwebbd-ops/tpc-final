@@ -21,6 +21,9 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const retiredRoutes = load("src/lib/dashboard/retired-routes.ts");
+const quizSidebar = load("src/lib/dashboard/quiz-sidebar.ts", {
+  "@/lib/dashboard/mcq-exams": load("src/lib/dashboard/mcq-exams.ts"),
+});
 const permissions = load("src/lib/dashboard/permissions.ts", { "@/lib/dashboard/retired-routes": retiredRoutes });
 const leads = load("src/lib/dashboard/leads.ts", { "./permissions": permissions });
 const rows = [
@@ -28,7 +31,7 @@ const rows = [
   { id: "role", url: "/dashboard/admin/role", parentId: "admin" },
   { id: "courses", url: "/dashboard/course", parentId: null },
   { id: "mycourses", url: "/dashboard/my-course", parentId: null },
-  { id: "practicequiz", url: "/dashboard/practice-quiz", parentId: null },
+  { id: "practicequiz", url: "/dashboard/quiz", parentId: null },
   { id: "leads", url: "/dashboard/leads", parentId: null },
   { id: "customers", url: "/dashboard/leads/customers", parentId: "leads" },
   { id: "developer", url: "/dashboard/developer", parentId: null },
@@ -51,6 +54,7 @@ const collection = (records) => ({
   },
 });
 const auth = load("src/app/api/lib/dashboard-authorization.ts", {
+  "@/lib/dashboard/quiz-sidebar": quizSidebar,
   "@/lib/dashboard/retired-routes": retiredRoutes,
   "@/app/api/lib/redis": { invalidateDashboardCache: async () => {}, redisKeys: {} },
   "@/lib/dashboard/leads": leads,
@@ -65,6 +69,7 @@ const session = { user: { id: "synthetic", email: "qa@example.test" } };
 let signedIn = session;
 const sidebarCache = new Map();
 const sidebarService = load("src/lib/services/sidebars.ts", {
+  "@/lib/dashboard/quiz-sidebar": quizSidebar,
   "server-only": {},
   "@/app/api/lib/redis": {
     getCache: async (key) => sidebarCache.get(key),
@@ -73,7 +78,7 @@ const sidebarService = load("src/lib/services/sidebars.ts", {
   },
   "@/lib/dashboard/retired-routes": retiredRoutes,
   "@/lib/models/auth": {
-    findSidebars: async () => rows.map((row, index) => ({ ...row, name: row.id, icon: "Home", position: index })),
+    findSidebars: async () => rows.map((row, index) => ({ name: row.id, ...row, icon: "Home", position: index })),
   },
 });
 const sidebarRoute = load("src/app/api/dashboard/sidebars/v1/route.ts", {
@@ -143,24 +148,41 @@ function assign(flag, name, grants = {}) {
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/admin", "GET")).allowed, true);
     assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/access/v1", "GET")).allowed, false);
   });
-  await check("Practice Quiz has independent page and API permissions", async () => {
+  await check("Quiz has independent page and API permissions", async () => {
     assign("true", "Editor", { courses: full });
-    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/practice-quiz", "GET")).allowed, false);
+    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/quiz", "GET")).allowed, false);
     for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/practice-quiz/v1", method)).allowed, false);
     }
-    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "results", "students"]) {
-      assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/practice-quiz/${route}`, "GET")).allowed, false);
+    for (const route of ["summery", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students"]) {
+      assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/quiz/${route}`, "GET")).allowed, false);
     }
     assign("true", "Editor", { practicequiz: { ...permissions.emptyDashboardPermission, read: true, create: true } });
-    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/practice-quiz", "GET")).allowed, true);
-    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "results", "students"]) {
-      assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/practice-quiz/${route}`, "GET")).allowed, true);
+    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/quiz", "GET")).allowed, true);
+    for (const route of ["summery", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students"]) {
+      assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/quiz/${route}`, "GET")).allowed, true);
     }
     for (const resource of ["practice-quiz", "mcq"]) {
       for (const [method, expected] of [["GET", true], ["POST", true], ["PATCH", false], ["DELETE", false]]) {
         assert.equal((await auth.authorizeDashboardRequest(session, `/api/dashboard/${resource}/v1`, method)).allowed, expected);
       }
+    }
+  });
+  await check("saved Practice Quiz navigation retains its ID and permissions under Quiz", async () => {
+    const index = rows.findIndex((row) => row.id === "practicequiz");
+    const original = rows[index];
+    rows[index] = { ...original, name: "Practice Quiz", url: "/dashboard/practice-quiz" };
+    sidebarCache.clear();
+    try {
+      assign("true", "Editor", { practicequiz: { read: true } });
+      const { items, access } = await (await navigation()).json();
+      assert.deepEqual(items.map(({ id, name, url }) => [id, name, url]), [["practicequiz", "Quiz", "/dashboard/quiz"]]);
+      assert.equal(permissions.dashboardCan(access, "/dashboard/quiz/result", "read"), true);
+      assert.equal(permissions.dashboardCan(access, "/dashboard/quiz/result", "delete"), false);
+      assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/practice-quiz/v1", "GET")).allowed, true);
+    } finally {
+      rows[index] = original;
+      sidebarCache.clear();
     }
   });
   await check("student exam access does not grant staff results or allowance approval", async () => {

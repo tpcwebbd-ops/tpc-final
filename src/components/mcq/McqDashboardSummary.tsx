@@ -15,7 +15,7 @@ import { lazy, Suspense, useState } from "react";
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
 import { LoadingState } from "@/components/ui/loading-state";
-import { MCQ_KINDS, MCQ_TYPES } from "@/lib/dashboard/mcq-exams";
+import { MCQ_KINDS, MCQ_TYPES, mcqDashboardPaths } from "@/lib/dashboard/mcq-exams";
 import type { McqBatchOption, McqExamKind, McqNameSort, McqQuizOption } from "@/lib/dashboard/mcq-exams";
 import { mcqSharePath } from "@/lib/dashboard/mcq-short-link";
 import {
@@ -125,7 +125,7 @@ export default function McqDashboardSummary({
                     <div className="space-y-4 p-4">
                       <Link
                         className="flex items-center gap-2 font-semibold text-stone-900 hover:text-amber-800"
-                        href={`/dashboard/practice-quiz/${MCQ_TYPES[kind].path}`}
+                        href={mcqDashboardPaths[kind]}
                       >
                         <Icon className="size-4 text-amber-800" />
                         {MCQ_TYPES[kind].title}
