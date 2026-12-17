@@ -9,7 +9,8 @@
 "use client";
 
 import { ArrowRight, BookOpen, CalendarDays, NotebookPen, ChevronDown, Copy, ExternalLink, Pencil, Plus, Trophy, UsersRound } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
+import { lazy, Suspense, useState } from "react";
 
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
@@ -28,6 +29,8 @@ import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
 import McqAssessmentPicker from "./McqAssessmentPicker";
 import { McqBatchDownload } from "./McqDownload";
 import McqNameSortControl from "./McqNameSort";
+
+const McqSummaryOverview = lazy(() => import("./McqSummaryOverview"));
 
 export default function McqDashboardSummary({
   manage,
@@ -75,139 +78,127 @@ export default function McqDashboardSummary({
       toast.error(mcqApiError(error));
     }
   }
-  const metrics = [
-    { title: "Total students", value: stats?.students, caption: "Unique participants" },
-    { title: "Practice attendance", value: stats?.practiceStudents, caption: "Students with completed quizzes" },
-    { title: "Monthly attendance", value: stats?.monthlyStudents, caption: "Students with completed tests" },
-    { title: "Word Book attendance", value: stats?.workbookStudents, caption: "Students with completed quizzes" },
-  ];
-  const highlights = [
-    ["Best practice quiz", stats?.bestPractice],
-    ["Lowest practice quiz", stats?.worstPractice],
-    ["Best monthly test", stats?.bestMonthly],
-    ["Lowest monthly test", stats?.worstMonthly],
-    ["Best Word Book", stats?.bestWorkbook],
-    ["Lowest Word Book", stats?.worstWorkbook],
-  ] as const;
   return (
     <div className="space-y-7">
       {loading && <LoadingState label={manage ? "Loading batches" : "Loading summary"} overlay />}
       {!manage && (
-        <section className="rounded-xm border border-[#eadfca] bg-[#fffdfa] p-5 sm:p-6">
-          <div className="mb-5">
-            <h2 className="text-xl font-semibold text-stone-900">Student Summary</h2>
-          </div>
+        <>
           {summary.error && <McqError error={summary.error} retry={() => void summary.refetch()} />}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {metrics.map((metric) => (
-              <div key={metric.title} className="rounded-xm border border-[#eee4d3] bg-white p-4">
-                <p className="text-sm font-medium text-stone-500">{metric.title}</p>
-                <p className="mt-2 text-3xl font-semibold tracking-tight text-stone-900">{metric.value ?? "—"}</p>
-                <p className="mt-1 text-xs text-stone-500">{metric.caption}</p>
-              </div>
-            ))}
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 2xl:grid-cols-6">
-            {highlights.map(([label, item]) => (
-              <div key={label} className="rounded-xm bg-[#f8f2e8] p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">{label}</p>
-                <p className="mt-2 break-words text-sm font-semibold text-stone-800">
-                  {item?.title ?? "No results yet"}
-                </p>
-                <p className="mt-1 text-xs text-amber-800">{item ? `${item.average}% average` : "—"}</p>
-              </div>
-            ))}
-          </div>
-          <div className="mt-5 grid gap-4 lg:grid-cols-2">
-            <div className="rounded-xm border border-[#eee4d3] bg-white p-4 sm:p-5">
-              <h3 className="font-semibold text-stone-900">Student participation</h3>
-              <p className="mt-1 text-xs text-stone-500">
-                Students with a completed assessment, compared with all participants.
+          <Suspense fallback={<div className="h-96 animate-pulse rounded-xm bg-stone-50" />}>
+            <McqSummaryOverview
+              stats={stats}
+              assessments={options.currentData}
+              refreshing={summary.isFetching || options.isFetching || batches.isFetching}
+              onRefresh={() => {
+                void summary.refetch();
+                void options.refetch();
+                void batches.refetch();
+              }}
+            />
+          </Suspense>
+          <section id="assessment-performance" className="@container scroll-mt-24 space-y-4">
+            <div>
+              <h2 className="text-xl font-semibold text-stone-900">Assessment performance</h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Attendance counts unique students who submitted. Averages use each student’s latest submission per
+                assessment.
               </p>
-              <div className="mt-5 space-y-4">
-                {metrics.map((metric) => {
-                  const value = metric.value ?? 0;
-                  const percent = stats?.students ? Math.min(100, (value / stats.students) * 100) : 0;
-                  return (
-                    <div key={metric.title}>
-                      <div className="mb-1.5 flex justify-between gap-3 text-xs">
-                        <span className="font-medium text-stone-700">{metric.title}</span>
-                        <span className="font-semibold text-amber-800">{metric.value ?? "—"}</span>
-                      </div>
-                      <div className="h-2.5 overflow-hidden rounded-full bg-[#f2e9dc]">
-                        <div className="h-full rounded-full bg-amber-700" style={{ width: `${percent}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
-            <div className="rounded-xm border border-[#eee4d3] bg-white p-4 sm:p-5">
-              <h3 className="font-semibold text-stone-900">Assessment performance</h3>
-              <p className="mt-1 text-xs text-stone-500">
-                Average scores for the highest and lowest performing assessments.
-              </p>
-              <div className="mt-5 space-y-4">
-                {highlights.map(([label, item]) => (
-                  <div key={label}>
-                    <div className="mb-1.5 flex justify-between gap-3 text-xs">
-                      <span className="min-w-0 truncate font-medium text-stone-700" title={item?.title}>
-                        {label}
-                        {item ? ` · ${item.title}` : ""}
-                      </span>
-                      <span className="shrink-0 font-semibold text-amber-800">{item ? `${item.average}%` : "—"}</span>
-                    </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-[#f2e9dc]">
-                      <div
-                        className="h-full rounded-full bg-[#c46b34]"
-                        style={{ width: `${item ? Math.max(0, Math.min(100, item.average)) : 0}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          <p className="mt-3 text-xs text-stone-500">
-            Performance uses each student’s latest completed attempt per assessment.
-          </p>
-        </section>
-      )}
-      {!manage && (
-        <section className="space-y-3 rounded-xm border border-[#eadfca] bg-[#fffdfa] p-5 sm:p-6">
-          <div>
-            <h2 className="text-xl font-semibold text-stone-900">Assessment links</h2>
-            <p className="mt-1 text-sm text-stone-500">
-              These standalone links do not assign submissions to a batch. For batch-specific links, use the Batch Summary below.
-            </p>
-          </div>
-          {options.error && <McqError error={options.error} retry={() => void options.refetch()} />}
-          <div className="grid gap-3 xl:grid-cols-3">
-            {MCQ_KINDS.map((kind) => {
-              const assessments = (options.currentData ?? []).filter((quiz) => (quiz.kind ?? "practice") === kind).slice().sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }));
-              const linkPage = Math.min(linkPages[kind], Math.max(1, Math.ceil(assessments.length / 25)));
-              return (
-                <details key={kind} className="rounded-xm border border-[#eee2d1] bg-white p-3">
-                  <summary className="cursor-pointer text-sm font-semibold text-stone-800">
-                    {MCQ_TYPES[kind].label} links ({assessments.length})
-                  </summary>
-                  <div className="space-y-3 pt-3">
-                    {assessments.slice((linkPage - 1) * 25, linkPage * 25).map((quiz) => (
-                      <div key={quiz.id} className="rounded-xm border border-[#f0e8db] bg-[#faf7f1] p-3 text-xs">
-                        <p className="break-words font-medium text-stone-800">{quiz.title}</p>
-                        <AssessmentShareLink kind={kind} title={quiz.title} slug={quiz.slug} quizCode={quiz.shortCode} shareAlias={quiz.shareAlias} />
+            <div className="grid items-start gap-4 @3xl:grid-cols-3">
+              {MCQ_KINDS.map((kind) => {
+                const [attendance, highest, lowest] = (
+                  {
+                    practice: [stats?.practiceStudents, stats?.bestPractice, stats?.worstPractice],
+                    monthly: [stats?.monthlyStudents, stats?.bestMonthly, stats?.worstMonthly],
+                    workbook: [stats?.workbookStudents, stats?.bestWorkbook, stats?.worstWorkbook],
+                  } as const
+                )[kind];
+                const assessments = (options.currentData ?? [])
+                  .filter((quiz) => (quiz.kind ?? "practice") === kind)
+                  .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }));
+                const linkPage = Math.min(linkPages[kind], Math.max(1, Math.ceil(assessments.length / 25)));
+                const percent =
+                  stats?.students && attendance != null ? Math.round((100 * attendance) / stats.students) : 0;
+                const Icon = { practice: BookOpen, monthly: CalendarDays, workbook: NotebookPen }[kind];
+                return (
+                  <article key={kind} className="min-w-0 rounded-xm border border-[#eadfca] bg-white">
+                    <div className="space-y-4 p-4">
+                      <Link
+                        className="flex items-center gap-2 font-semibold text-stone-900 hover:text-amber-800"
+                        href={`/dashboard/practice-quiz/${MCQ_TYPES[kind].path}`}
+                      >
+                        <Icon className="size-4 text-amber-800" />
+                        {MCQ_TYPES[kind].title}
+                        <ArrowRight className="ml-auto size-4" />
+                      </Link>
+                      <div>
+                        <div className="flex flex-wrap justify-between gap-1 text-xs text-stone-600">
+                          <span>{MCQ_TYPES[kind].title} attendance</span>
+                          <strong className="text-stone-900">
+                            {attendance != null && stats?.students
+                              ? `${attendance} of ${stats.students} · ${percent}%`
+                              : (attendance ?? "—")}
+                          </strong>
+                        </div>
+                        <div className="mt-2 h-2 rounded-full bg-stone-100">
+                          <div className="h-full rounded-full bg-amber-600" style={{ width: `${percent}%` }} />
+                        </div>
                       </div>
-                    ))}
-                    {!assessments.length && options.currentData && (
-                      <p className="text-xs text-stone-500">No assessments available.</p>
+                      {(
+                        [
+                          ["Highest average", highest],
+                          ["Lowest average", lowest],
+                        ] as const
+                      ).map(([label, item]) => (
+                        <div key={label} className="flex items-end justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs text-stone-500">{label}</p>
+                            <p className="truncate text-sm font-medium text-stone-800" title={item?.title}>
+                              {item?.title ?? (stats ? "No results yet" : "—")}
+                            </p>
+                          </div>
+                          <span className="text-sm font-semibold tabular-nums">{item ? `${item.average}%` : "—"}</span>
+                        </div>
+                      ))}
+                    </div>
+                    {options.currentData && (
+                      <details className="group border-t border-[#eee2d1] bg-[#fffaf3] px-4">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-1 py-3 text-sm font-medium text-amber-900 [&::-webkit-details-marker]:hidden">
+                          {MCQ_TYPES[kind].label} links ({assessments.length})
+                          <ChevronDown className="size-4 transition group-open:rotate-180" />
+                        </summary>
+                        <div className="space-y-3 pb-4">
+                          {assessments.slice((linkPage - 1) * 25, linkPage * 25).map((quiz) => (
+                            <div key={quiz.id} className="rounded-xm border border-[#f0e8db] bg-white p-3 text-xs">
+                              <p className="break-words font-medium text-stone-800">{quiz.title}</p>
+                              <AssessmentShareLink
+                                kind={kind}
+                                title={quiz.title}
+                                slug={quiz.slug}
+                                quizCode={quiz.shortCode}
+                                shareAlias={quiz.shareAlias}
+                              />
+                            </div>
+                          ))}
+                          {!assessments.length && <p className="text-xs text-stone-500">No assessments available.</p>}
+                          <McqPagination
+                            page={linkPage}
+                            pageSize={25}
+                            total={assessments.length}
+                            onChange={(value) => setLinkPages((pages) => ({ ...pages, [kind]: value }))}
+                          />
+                        </div>
+                      </details>
                     )}
-                    <McqPagination page={linkPage} pageSize={25} total={assessments.length} onChange={(value) => setLinkPages((pages) => ({ ...pages, [kind]: value }))} />
-                  </div>
-                </details>
-              );
-            })}
-          </div>
-        </section>
+                  </article>
+                );
+              })}
+            </div>
+            <p className="text-xs text-stone-500">
+              These links record submissions without a batch. For batch-specific links, use Batch Summary below.
+            </p>
+          </section>
+        </>
       )}
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -330,6 +321,21 @@ export default function McqDashboardSummary({
                     />
                   ))}
                 </div>
+                {!manage && (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#f0e8db] pt-3 text-xs text-stone-600">
+                    <span>
+                      {batch.quizCount} assessments · {batch.questionCount} questions · {batch.completedAttempts}{" "}
+                      submissions
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onResults(batch.id)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 hover:underline"
+                    >
+                      View batch results <ArrowRight className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
                 {manage && (
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[#f0e8db] pt-4">
                     <button
