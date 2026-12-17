@@ -48,10 +48,13 @@ Look at the page '/dashboard/practice-quiz' and inside the
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
 
-Look all of 3 sub-path.        
+Look all of 6 sub-path.        
+    - /dashboard/practice-quiz/summery
+    - /dashboard/practice-quiz/batch 
     - /dashboard/practice-quiz/practice-quiz 
     - /dashboard/practice-quiz/monthly-test 
     - /dashboard/practice-quiz/word-book 
-
-Now your task is update those 3 tabs as the following instructions. 
-- Add a new features so I can move Data [Pricatice quiz, Montly Test, Word Book - items] inside those 3 tabs. 
+    - /dashboard/practice-quiz/result 
+    - /dashboard/practice-quiz/students 
+    
+Please use Global loader in those 6 tabs. 

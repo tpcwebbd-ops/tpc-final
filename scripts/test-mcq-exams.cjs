@@ -1453,6 +1453,58 @@ async function finish(exam, token, registration = register(), batchCode) {
       }
     }
   });
+  await check("all seven tabs show one shared overlay for missing data and stay usable during cached refreshes", async () => {
+    const pending = { isFetching: true, isLoading: true };
+    let cached = false;
+    const query = (currentData) => cached ? { isFetching: true, currentData } : pending;
+    const list = () => query({ items: [], total: 0 });
+    const options = () => query([]);
+    const mutation = () => [null, {}];
+    const imports = {
+      "@/components/confirm-delete-provider": { useConfirmDelete: () => null },
+      "@/components/ui/global-toast": {},
+      "@/components/ui/loading-state": load("src/components/ui/loading-state.tsx", { "next/image": { default: () => null } }),
+      "@/lib/dashboard/mcq-short-link": {},
+      "@/lib/dashboard/mcq-student-report": {},
+      "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
+        useGetMcqBatchesQuery: list,
+        useGetMcqQuizOptionsQuery: options,
+        useGetMcqBatchOptionsQuery: options,
+        useGetMcqSummaryQuery: () => query({}),
+        useGetMcqExamsQuery: list,
+        useGetMcqStudentsQuery: list,
+        useGetMcqResultsQuery: list,
+        useGetMcqStudentReportQuery: () => ({}),
+        useGetMcqResultQuery: () => ({}),
+        useAssignMcqExamMutation: mutation,
+        useDeleteMcqExamMutation: mutation,
+        useDeleteMcqResultMutation: mutation,
+      },
+      "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+      "./McqNameSort": { default: () => null },
+      "./McqAssessmentPicker": {},
+      "./McqDownload": {},
+      "./McqMoveDialog": {},
+      "./McqResultView": {},
+    };
+    for (const [component, props] of [
+      ["McqDashboardSummary", [{ manage: false }, { manage: true }]],
+      ["McqLibrary", rules.MCQ_KINDS.map((kind) => ({ kind }))],
+      ["McqStudents", [{}]],
+      ["McqResults", [{ initialBatch: "" }]],
+    ]) {
+      const Tab = load(`src/components/mcq/${component}.tsx`, imports).default;
+      for (const values of props) {
+        const render = () => renderToStaticMarkup(React.createElement(Tab, values));
+        cached = false;
+        const html = render();
+        assert.equal((html.match(/role="status"/g) ?? []).length, 1, component);
+        assert.match(html, /fixed inset-0/, component);
+        cached = true;
+        assert.doesNotMatch(render(), /role="status"/, component);
+      }
+    }
+  });
   await check("the results tab displays the selected batch, filters, and permission-aware actions", async () => {
     const batch = await service.saveMcqBatch({ title: "Result Batch" });
     const exam = await service.saveMcqExam({ ...input(), batchId: batch.id });
@@ -2213,6 +2265,124 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal(await service.mcqBatchLinkTarget(code(one), "workbook", 1), null);
     assert.equal(await service.mcqBatchLinkTarget(code(two), "workbook", 1), exam.slug);
     assert.equal((await service.mcqExamResults(exam.id, 1, { batchId: one.id })).items[0].id, submitted.result.id);
+  });
+  await check("moves between all six library pairs keep the original assessment and protect stale edits", async () => {
+    const route = load("src/app/api/dashboard/mcq/v1/route.ts", {
+      "@/app/api/lib/mcq-exam-access": {
+        authorizeMcqAdmin: async (request) => request.headers.has("deny") ? new Response(null, { status: 403 }) : null,
+        mcqJson: (value) => Response.json(value),
+        mcqError: (error) => Response.json({ error: error.message }, { status: error.status ?? 500 }),
+      },
+      "@/lib/services/mcq-exams": service,
+    });
+    const move = (body, method = "PATCH", headers = {}) =>
+      route[method](new Request("http://local?move=true", { method, headers, body: JSON.stringify(body) }));
+    const draft = await service.saveMcqExam({ ...input(0), title: "Move draft", status: "draft" });
+    const request = { id: draft.id, from: "practice", to: "monthly" };
+    assert.equal((await move(request, "PATCH", { deny: "true" })).status, 403);
+    assert.equal((await move(request, "POST")).status, 400);
+    for (const invalid of [{ id: null }, { id: "" }, { from: "other" }, { to: "other" }, { to: "practice" }])
+      assert.equal((await move({ ...request, ...invalid })).status, 400);
+    assert.equal((await move({ ...request, id: "missing" })).status, 404);
+    assert.deepEqual(await service.getMcqExam(draft.id), draft);
+    const count = exams.rows.length;
+    let from = "practice";
+    for (const to of ["monthly", "workbook", "practice", "workbook", "monthly", "practice"]) {
+      now += 1000;
+      const body = { id: draft.id, from, to, title: "Ignored", batchId: "ignored" };
+      const response = await move(body);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { id: draft.id, kind: to });
+      assert.equal((await move(body)).status, 409);
+      assert.deepEqual(await service.getMcqExam(draft.id), { ...draft, kind: to, updatedAt: new Date().toISOString() });
+      assert.equal(exams.rows.length, count);
+      await assert.rejects(() => service.saveMcqExam({ ...input(), kind: from }, draft.id), { status: 409 });
+      from = to;
+    }
+  });
+  await check("moving a shared legacy quiz keeps attempts and assigns valid links in both batches", async () => {
+    const one = await service.saveMcqBatch({ title: "Move first" });
+    const two = await service.saveMcqBatch({ title: "Move second" });
+    const codes = await service.mcqBatchOptions();
+    const code = (batch) => codes.find((item) => item.id === batch.id).shortCode;
+    const other = await service.saveMcqExam({ ...input(), kind: "monthly", batchId: one.id });
+    const quiz = await service.saveMcqExam({ ...input(1, 1), batchId: one.id });
+    await service.assignMcqExam(quiz.id, two.id, "add");
+    delete exams.rows.find((row) => row.id === quiz.id).kind;
+    const original = (await service.listMcqExams(1, one.id, "practice")).items[0];
+    const mobile = "01765439876";
+    const result = await finish(quiz, "moving", register(mobile), code(one));
+    await service.moveMcqExam(quiz.id, "practice", "monthly");
+    assert.equal(await service.mcqBatchLinkTarget(code(one), "monthly", 1), other.slug);
+    for (const [batch, number] of [[one, 2], [two, 1]]) {
+      assert.equal(await service.mcqBatchLinkTarget(code(batch), "practice", 1), null);
+      assert.equal(await service.mcqBatchLinkTarget(code(batch), "monthly", number), quiz.slug);
+      assert.equal((await service.listMcqExams(1, batch.id, "practice")).total, 0);
+      const moved = (await service.listMcqExams(1, batch.id, "monthly")).items.find((item) => item.id === quiz.id);
+      assert.deepEqual(moved.batchIds, [one.id, two.id]);
+      assert.equal(moved.batchLinkNumbers[batch.id], number);
+      assert.equal(moved.shortCode, original.shortCode);
+      assert.equal(moved.shareAlias, original.shareAlias);
+      assert.equal(moved.slug, quiz.slug);
+    }
+    assert.equal((await service.mcqShareDetails({ shortCode: original.shortCode })).kind, "monthly");
+    assert.deepEqual((await service.getMcqExam(quiz.id)).questions, quiz.questions);
+    assert.deepEqual(await service.mcqExamResult(quiz.id, result.id), result);
+    await assert.rejects(() => service.startMcqExam(quiz.slug, "moving", register(mobile), code(one)), { status: 403 });
+
+    // A transient write failure can leave one link missing and the next one under its old prefix.
+    const log = console.error;
+    try {
+      console.error = () => {};
+      batchLinks.failInsert = true;
+      const moved = await service.moveMcqExam(quiz.id, "monthly", "workbook");
+      assert.equal(moved.linksPending, true);
+    } finally {
+      batchLinks.failInsert = false;
+      console.error = log;
+    }
+    const recovered = (await service.mcqQuizOptions()).find((item) => item.id === quiz.id);
+    assert.equal(recovered.kind, "workbook");
+    for (const batch of [one, two]) {
+      const number = recovered.batchLinkNumbers[batch.id];
+      assert.equal(await service.mcqBatchLinkTarget(code(batch), "workbook", number), quiz.slug);
+      assert.equal(batchLinks.rows.filter((link) => link.examId === quiz.id && link.batchId === batch.id).length, 1);
+    }
+  });
+  await check("only editors can move items and each library offers exactly the other two destinations", async () => {
+    const item = { id: "move-id", title: "Sample", status: "draft", questionCount: 0, totalMarks: 0, participants: 0 };
+    const imports = {
+      "@/components/ui/global-toast": { toast: {} },
+      "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
+        useGetMcqExamsQuery: () => ({ currentData: { items: [item], total: 1 } }),
+        useDeleteMcqExamMutation: () => [null, {}],
+        useMoveMcqExamMutation: () => [null, { isLoading: false }],
+      },
+      "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+    };
+    const MoveDialog = load("src/components/mcq/McqMoveDialog.tsx", {
+      ...imports,
+      "@base-ui/react/dialog": {
+        Dialog: { Root: ({ children }) => children, Portal: "div", Backdrop: "div", Popup: "div", Title: "h2", Description: "p", Close: "button" },
+      },
+    }).default;
+    const Library = load("src/components/mcq/McqLibrary.tsx", {
+      ...imports,
+      "@/components/ui/loading-state": loading,
+      "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
+      "@/lib/dashboard/mcq-short-link": load("src/lib/dashboard/mcq-short-link.ts"),
+      "./McqDownload": { McqExamDownload: () => null },
+      "./McqMoveDialog": { default: MoveDialog },
+      "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
+    }).default;
+    for (const kind of rules.MCQ_KINDS) {
+      const library = (canUpdate) => renderToStaticMarkup(React.createElement(Library, { kind, canUpdate }));
+      assert.match(library(true), /aria-label="Move Sample"/);
+      assert.doesNotMatch(library(false), /aria-label="Move Sample"/);
+      const html = renderToStaticMarkup(React.createElement(MoveDialog, { item, from: kind }));
+      assert.deepEqual([...html.matchAll(/name="destination" value="(\w+)"/g)].map((m) => m[1]), rules.MCQ_KINDS.filter((k) => k !== kind));
+      assert.match(html, /disabled=""[^>]*>Move<\/button>/);
+    }
   });
   console.log(`Public MCQ exams: ${passed} scenarios passed, without live database writes.`);
 })()

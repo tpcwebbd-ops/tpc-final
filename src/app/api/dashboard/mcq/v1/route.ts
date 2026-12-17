@@ -22,6 +22,7 @@ import {
   mcqExamResults,
   mcqQuestionBank,
   mcqQuizOptions,
+  moveMcqExam,
   saveMcqBatch,
   saveMcqExam,
 } from "@/lib/services/mcq-exams";
@@ -101,6 +102,10 @@ async function save(request: Request, editing: boolean) {
     if (denied) return denied;
     const body = await request.json().catch(() => null);
     const params = new URL(request.url).searchParams;
+    if (params.get("move") === "true") {
+      if (!editing) throw new McqExamError(400, "Use PATCH to move an assessment.");
+      return mcqJson(await moveMcqExam(body?.id, body?.from, body?.to));
+    }
     if (params.get("batches") === "true") {
       if (editing && (typeof body?.id !== "string" || !body.id)) throw new McqExamError(400, "Provide a batch ID.");
       return mcqJson(await saveMcqBatch(body, editing ? body.id : undefined), editing ? 200 : 201);

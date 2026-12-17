@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
+import { LoadingState } from "@/components/ui/loading-state";
 import { MCQ_KINDS, MCQ_TYPES } from "@/lib/dashboard/mcq-exams";
 import type { McqBatchOption, McqExamKind, McqNameSort, McqQuizOption } from "@/lib/dashboard/mcq-exams";
 import { mcqSharePath } from "@/lib/dashboard/mcq-short-link";
@@ -54,6 +55,10 @@ export default function McqDashboardSummary({
   const [assign, assigning] = useAssignMcqExamMutation();
   const confirm = useConfirmDelete();
   const stats = summary.currentData;
+  const loading =
+    (batches.isFetching && !batches.currentData) ||
+    (options.isFetching && !options.currentData) ||
+    (!manage && summary.isFetching && !stats);
   async function remove(id: string, batchId: string) {
     const assessment = options.currentData?.find((item) => item.id === id);
     const batch = batches.currentData?.items.find((item) => item.id === batchId);
@@ -86,6 +91,7 @@ export default function McqDashboardSummary({
   ] as const;
   return (
     <div className="space-y-7">
+      {loading && <LoadingState label={manage ? "Loading batches" : "Loading summary"} overlay />}
       {!manage && (
         <section className="rounded-xm border border-[#eadfca] bg-[#fffdfa] p-5 sm:p-6">
           <div className="mb-5">
@@ -175,7 +181,6 @@ export default function McqDashboardSummary({
               These standalone links do not assign submissions to a batch. For batch-specific links, use the Batch Summary below.
             </p>
           </div>
-          {options.isFetching && !options.currentData && <p className="text-sm text-stone-500">Loading links...</p>}
           {options.error && <McqError error={options.error} retry={() => void options.refetch()} />}
           <div className="grid gap-3 xl:grid-cols-3">
             {MCQ_KINDS.map((kind) => {
@@ -240,7 +245,6 @@ export default function McqDashboardSummary({
         </div>
         {batches.error && <McqError error={batches.error} retry={() => void batches.refetch()} />}
         {options.error && <McqError error={options.error} retry={() => void options.refetch()} />}
-        {batches.isFetching && !batches.currentData && <p className="text-sm text-stone-500">Loading batches…</p>}
         {batches.currentData && !batches.currentData.items.length && (
           <p className="rounded-xm border border-dashed border-[#dfcfb3] p-8 text-center text-sm text-stone-500">
             No batches yet.

@@ -16,6 +16,7 @@ import type {
   McqDashboardSummary,
   McqExam,
   McqExamInput,
+  McqExamKind,
   McqExamListFilters,
   McqExamSummary,
   McqNameSort,
@@ -296,6 +297,13 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
         }
       },
     }),
+    moveMcqExam: build.mutation<
+      { id: string; kind: McqExamKind; linksPending?: boolean },
+      { id: string; from: McqExamKind; to: McqExamKind }
+    >({
+      query: (body) => ({ url: "practice-quiz/v1", params: { move: "true" }, method: "PATCH", body }),
+      invalidatesTags: (_result, _error, { id }) => [...quizTags, tag(`EXAM:${id}`), tag("STUDENTS"), tag("RESULTS")],
+    }),
     assignMcqExam: build.mutation<McqExam, { id: string; batchId: string | null; action?: "add" | "remove" }>({
       query: (body) => ({ url: "practice-quiz/v1", params: { assignment: "true" }, method: "PATCH", body }),
       async onQueryStarted(body, context) {
@@ -422,6 +430,7 @@ export const {
   useGetMcqQuestionBankQuery,
   useSaveMcqExamMutation,
   useSaveMcqBatchMutation,
+  useMoveMcqExamMutation,
   useAssignMcqExamMutation,
   useDeleteMcqExamMutation,
   useDeleteMcqResultMutation,

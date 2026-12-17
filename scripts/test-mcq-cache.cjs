@@ -57,7 +57,8 @@ const api = createApi({
           },
         ],
       };
-    return { data: { items: [structuredClone(summary())], total: 1, page: 1 } };
+    const items = request.params?.kind && request.params.kind !== exam.kind ? [] : [structuredClone(summary())];
+    return { data: { items, total: items.length, page: 1 } };
   },
   endpoints: () => ({}),
 });
@@ -128,6 +129,21 @@ const selectOptions = () => api.endpoints.getMcqQuizOptions.select()(store.getSt
   await successful;
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(selectList().items[0].title, "Optimistic");
+  const destination = { ...listArg, kind: "workbook" };
+  const selectDestination = () => api.endpoints.getMcqExams.select(destination)(store.getState()).data;
+  await store.dispatch(api.endpoints.getMcqExams.initiate(destination));
+  assert.equal(selectDestination().total, 0);
+  const move = store.dispatch(api.endpoints.moveMcqExam.initiate({ id: exam.id, from: exam.kind, to: "workbook" }));
+  assert.equal(selectList().total, 1);
+  exam = { ...exam, kind: "workbook" };
+  finish({ data: { id: exam.id, kind: exam.kind } });
+  await move.unwrap();
+  await Promise.all(store.dispatch(api.util.getRunningQueriesThunk()));
+  assert.equal(selectList().total, 0);
+  assert.equal(selectDestination().items[0].id, exam.id);
+  assert.equal(selectExam().kind, "workbook");
+  assert.equal(selectOptions()[0].kind, "workbook");
+  console.log("PASS moving an assessment refreshes both libraries, the editor and batch options");
   console.log(
     "PASS RTK Query reuses cached data, applies optimistic edits, creates, assignments and deletes, and reconciles success or failure",
   );

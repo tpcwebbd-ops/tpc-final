@@ -9,6 +9,7 @@ import { ArrowLeft, Download, Eye, Search, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { toast } from "@/components/ui/global-toast";
+import { LoadingState } from "@/components/ui/loading-state";
 import { MCQ_TYPES, mcqDate, mcqDuration, type McqNameSort, type McqStudentReport } from "@/lib/dashboard/mcq-exams";
 import { downloadMcqStudentReport, studentReportAverage } from "@/lib/dashboard/mcq-student-report";
 import {
@@ -43,7 +44,7 @@ export default function McqStudents() {
             <ArrowLeft className="h-4 w-4" /> Back to students
           </button>
         )}
-        {report.isFetching && !report.currentData && <p className="text-sm text-stone-500">Loading student report…</p>}
+        {report.isFetching && !report.currentData && <LoadingState label="Loading student report" overlay />}
         {report.error && <McqError error={report.error} retry={() => void report.refetch()} />}
         {report.currentData && (
           <StudentReport key={student} report={report.currentData} onBack={() => setStudent("")} />
@@ -86,7 +87,7 @@ export default function McqStudents() {
         />
       </div>
       {students.error && <McqError error={students.error} retry={() => void students.refetch()} />}
-      {students.isFetching && !students.currentData && <p className="text-sm text-stone-500">Loading students…</p>}
+      {students.isFetching && !students.currentData && <LoadingState label="Loading students" overlay />}
       {!students.isFetching && !students.error && !students.currentData?.items.length && (
         <div className="rounded-xm border border-dashed border-[#dfcfb3] p-10 text-center text-sm text-stone-500">
           No students found.
@@ -166,7 +167,7 @@ function StudentReport({ report, onBack }: { report: McqStudentReport; onBack: (
         <button className="secondary-button" onClick={() => setSelected(null)} type="button">
           Back to student report
         </button>
-        {detail.isFetching && !detail.currentData && <p className="text-sm text-stone-500">Loading result…</p>}
+        {detail.isFetching && !detail.currentData && <LoadingState label="Loading result" overlay />}
         {detail.error && <McqError error={detail.error} retry={() => void detail.refetch()} />}
         {detail.currentData && <McqResultView result={detail.currentData} detail={detail.currentData} />}
       </div>

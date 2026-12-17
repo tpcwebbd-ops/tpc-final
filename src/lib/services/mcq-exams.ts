@@ -202,7 +202,7 @@ export async function mcqShareDetails(key: { slug: string } | { shortCode: strin
     if (!batch || !(exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).includes(batch.id)) return null;
     // Six-character redirects need only the slug and membership check.
     if ("shortCode" in key) return shareDetails(exam);
-    const link = await mcqBatchLinksCollection().findOne({ batchId: batch.id, examId: exam._id });
+    const link = await mcqBatchLinksCollection().findOne({ batchId: batch.id, examId: exam._id, kind: exam.kind ?? "practice" });
     return shareDetails(exam, link?.number);
   }
   return shareDetails(exam, exam.shortCode ? parseInt(exam.shortCode, 36) : undefined);
@@ -219,8 +219,18 @@ export async function mcqSlugFromSixCharacterCode(code: string): Promise<string 
 async function reserveBatchLink(exam: McqExamDocument, batchId: string, preferred?: number) {
   const links = mcqBatchLinksCollection();
   const existing = await links.findOne({ batchId, examId: exam.id });
-  if (existing) return existing.number;
   const kind = exam.kind ?? "practice";
+  if (existing?.kind === kind) return existing.number;
+  if (existing) {
+    // A move changes the link prefix. Repair interrupted moves on the next batch read,
+    // but never let an older batch snapshot remove a newer allocation.
+    const current = await mcqExamsCollection().findOne(
+      { _id: exam.id, deleting: { $ne: true }, ...batchFilter(batchId), ...assessmentKindFilter(kind) },
+      { projection: { _id: 1 } },
+    );
+    if (!current) return;
+    await links.deleteOne({ _id: existing._id, examId: exam.id });
+  }
   let number = preferred && preferred > 0 && preferred < 36 ** 3 ? preferred : 1;
   let triedPreferred = number !== 1;
   for (; number < 36 ** 3; number++) {
@@ -272,7 +282,7 @@ export async function mcqBatchLinkTarget(batchCode: string, kind: McqExamKind, n
 }
 
 async function batchLinkNumbers(exam: McqExamDocument) {
-  const links = await mcqBatchLinksCollection().find({ examId: exam.id }).toArray();
+  const links = await mcqBatchLinksCollection().find({ examId: exam.id, kind: exam.kind ?? "practice" }).toArray();
   return Object.fromEntries(links.map((link) => [link.batchId, link.number]));
 }
 const examView = ({ _id, deleting, ...exam }: McqExamDocument): McqExam => {
@@ -353,7 +363,11 @@ export async function saveMcqExam(value: unknown, id?: string) {
   if (id) {
     const previous = await mcqExamsCollection().findOne({ _id: id, deleting: { $ne: true } });
     if (!previous) throw new McqExamError(404, "Examination not found.");
-    if (value && typeof value === "object" && !("kind" in value)) input.kind = previous.kind ?? "practice";
+    // An editor opened before a move must not silently move the item back.
+    const kind = previous.kind ?? "practice";
+    if (value && typeof value === "object" && "kind" in value && input.kind !== kind)
+      throw new McqExamError(409, "This assessment has moved. Reopen it in its current tab.");
+    input.kind = kind;
     const previousBatches = previous.batchIds ?? (previous.batchId ? [previous.batchId] : []);
     for (const batch of previousBatches) await initializeBatchLinks(batch);
     // Older clients do not send a status. Their edits must not reopen a closed batch.
@@ -365,7 +379,7 @@ export async function saveMcqExam(value: unknown, id?: string) {
         throw new McqExamError(400, "Add at least one question.");
     }
     const updated = await mcqExamsCollection().findOneAndUpdate(
-      { _id: id, deleting: { $ne: true } },
+      { _id: id, deleting: { $ne: true }, ...assessmentKindFilter(kind) },
       {
         $set: {
           ...input,
@@ -375,10 +389,10 @@ export async function saveMcqExam(value: unknown, id?: string) {
       },
       { returnDocument: "after" },
     );
-    if (!updated) throw new McqExamError(404, "Examination not found.");
+    if (!updated) throw new McqExamError(409, "This assessment changed. Refresh and try again.");
     const updatedBatches = updated.batchIds ?? (updated.batchId ? [updated.batchId] : []);
     for (const batch of previousBatches) {
-      if (!updatedBatches.includes(batch) || (previous.kind ?? "practice") !== (updated.kind ?? "practice"))
+      if (!updatedBatches.includes(batch))
         await mcqBatchLinksCollection().deleteOne({ batchId: batch, examId: id });
     }
     for (const batch of updatedBatches) await reserveBatchLink(updated, batch);
@@ -440,6 +454,37 @@ function assessmentKindFilter(kind: McqExamKind): Filter<McqExamDocument> {
   if (!isMcqExamKind(kind)) throw new McqExamError(400, "Invalid assessment type.");
   // Legacy practice quizzes have no kind field.
   return kind === "practice" ? { kind: { $nin: ["monthly", "workbook"] } } : { kind };
+}
+
+export async function moveMcqExam(id: string, from: McqExamKind, to: McqExamKind) {
+  if (typeof id !== "string" || !id.trim() || id.length > 128)
+    throw new McqExamError(400, "Provide a valid assessment.");
+  if (!isMcqExamKind(from) || !isMcqExamKind(to) || from === to)
+    throw new McqExamError(400, "Choose a different assessment type.");
+  await ensureMcqIndexes();
+  const exams = mcqExamsCollection();
+  const current = await exams.findOne({ _id: id, deleting: { $ne: true } });
+  if (!current) throw new McqExamError(404, "Assessment not found.");
+  if ((current.kind ?? "practice") !== from)
+    throw new McqExamError(409, "This assessment has already moved. Refresh and try again.");
+  for (const batch of current.batchIds ?? (current.batchId ? [current.batchId] : []))
+    await initializeBatchLinks(batch);
+
+  const moved = await exams.findOneAndUpdate(
+    { _id: id, deleting: { $ne: true }, ...assessmentKindFilter(from) },
+    { $set: { kind: to, updatedAt: new Date().toISOString() } },
+    { returnDocument: "after" },
+  );
+  if (!moved) throw new McqExamError(409, "This assessment changed. Refresh and try again.");
+  try {
+    for (const batch of moved.batchIds ?? (moved.batchId ? [moved.batchId] : []))
+      await reserveBatchLink(moved, batch);
+  } catch (error) {
+    // The move has committed. Batch reads will retry any missing or outdated links.
+    console.error("Could not refresh batch links after assessment move", error);
+    return { id, kind: to, linksPending: true };
+  }
+  return { id, kind: to };
 }
 
 // The picker only needs names and assignments. Avoid fetching questions or allocating share links.
