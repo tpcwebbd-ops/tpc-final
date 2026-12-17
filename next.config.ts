@@ -41,6 +41,25 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "**.unsplash.com" },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/dashboard/practice-quiz/summery",
+        destination: "/dashboard/practice-quiz/summary",
+        permanent: false,
+      },
+      {
+        source: "/dashboard/practice-quiz/result",
+        destination: "/dashboard/practice-quiz/results",
+        permanent: false,
+      },
+      {
+        source: "/dashboard/practice-quiz/workbook-quiz",
+        destination: "/dashboard/practice-quiz/word-book",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

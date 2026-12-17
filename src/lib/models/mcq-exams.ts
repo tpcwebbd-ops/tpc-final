@@ -6,7 +6,7 @@
 
 import "server-only";
 
-import type { McqBatch, McqExam, McqExamStatus, McqQuestion } from "@/lib/dashboard/mcq-exams";
+import type { McqBatch, McqExam, McqExamKind, McqExamStatus, McqQuestion } from "@/lib/dashboard/mcq-exams";
 import { database } from "@/lib/db";
 
 // Older exams have no status; they remain running until explicitly changed.
@@ -30,6 +30,7 @@ export type McqAttemptDocument = {
   _id: string;
   examId: string;
   examTitle: string;
+  kind?: McqExamKind;
   batchId?: string | null;
   batchTitle?: string | null;
   studentName: string;
@@ -59,7 +60,7 @@ export const mcqShareAliasesCollection = () =>
   database().collection<{ _id: string; examId: string }>("mcq_share_aliases");
 
 export const mcqBatchLinksCollection = () =>
-  database().collection<{ _id: string; batchId: string; examId: string; kind: "practice" | "monthly"; number: number }>("mcq_batch_links");
+  database().collection<{ _id: string; batchId: string; examId: string; kind: McqExamKind; number: number }>("mcq_batch_links");
 
 let indexes: Promise<unknown> | undefined;
 export function ensureMcqIndexes() {

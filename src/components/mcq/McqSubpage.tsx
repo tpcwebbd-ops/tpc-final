@@ -9,7 +9,6 @@
 "use client";
 
 import { ArrowLeft, Plus } from "lucide-react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
@@ -22,19 +21,12 @@ import McqPdfImportDialog from "@/components/mcq/McqPdfImportDialog";
 import McqResults from "@/components/mcq/McqResults";
 import McqStudents from "@/components/mcq/McqStudents";
 import { LoadingState } from "@/components/ui/loading-state";
+import { MCQ_TYPES, isMcqExamKind, type mcqSections } from "@/lib/dashboard/mcq-exams";
 import type { McqBatchOption, McqExam, McqExamInput, McqExamKind, McqQuestion } from "@/lib/dashboard/mcq-exams";
 import { useDashboardPermissions } from "@/lib/dashboard/use-dashboard-permissions";
 import { useGetMcqExamQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
-const sections = [
-  { id: "summary", label: "Summary" },
-  { id: "batch", label: "Batch" },
-  { id: "practice", label: "Practice Quiz" },
-  { id: "monthly", label: "Monthly Test" },
-  { id: "results", label: "Result" },
-  { id: "students", label: "Students" },
-] as const;
-type Tab = (typeof sections)[number]["id"];
+type Tab = (typeof mcqSections)[number]["id"];
 
 export default function McqSubpage({ tab }: { tab: Tab }) {
   const router = useRouter();
@@ -43,7 +35,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
   const [editing, setEditing] = useState<{ id: string; kind: McqExamKind; view?: boolean; draft?: McqExamInput; original?: McqExam } | null>(null);
   const [failedSaves, setFailedSaves] = useState<{ key: string; input: McqExamInput; exam?: McqExam }[]>([]);
   const [failedBatches, setFailedBatches] = useState<{ key: string; title: string; batch?: McqBatchOption }[]>([]);
-  const [showPdfImport, setShowPdfImport] = useState(false);
+  const [importKind, setImportKind] = useState<McqExamKind | null>(null);
   const [importedQuestions, setImportedQuestions] = useState<McqQuestion[]>([]);
   const [batchEditing, setBatchEditing] = useState<McqBatchOption | "new" | null>(null);
   const [batchDraft, setBatchDraft] = useState<string | undefined>();
@@ -60,32 +52,6 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
   return (
     <main className="mcq-dashboard min-h-[calc(100vh-65px)] flex-1 bg-[#fffaf0] px-4 py-6 sm:px-6 lg:px-10">
       <section className="mx-auto max-w-[1500px] rounded-xm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-7">
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Link href="/dashboard/practice-quiz" className="mb-2 inline-flex text-sm font-semibold text-amber-800 hover:text-amber-950 hover:underline">Back to original Practice Quiz page</Link>
-            <h1 className="text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">Practice Quiz</h1>
-          </div>
-          {!editing &&
-            permissions.can("read") &&
-            permissions.can("create") &&
-            (tab === "batch" ? (
-              <button className="primary-button" onClick={() => setBatchEditing("new")} type="button">
-                <Plus className="h-4 w-4" /> New batch
-              </button>
-            ) : tab === "practice" || tab === "monthly" ? (
-              <button
-                className="primary-button"
-                onClick={() => {
-                  setImportedQuestions([]);
-                  if (tab === "practice") setShowPdfImport(true);
-                  else setEditing({ id: "new", kind: tab });
-                }}
-                type="button"
-              >
-                <Plus className="h-4 w-4" /> New {tab === "practice" ? "practice quiz" : "monthly test"}
-              </button>
-            ) : null)}
-        </header>
         {!editing && failedSaves.map((failed) => (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-sm bg-red-50 p-3 text-sm text-red-800" key={failed.key} role="alert">
             <span>Could not save “{failed.input.title}”. Your changes are available to restore.</span>
@@ -120,7 +86,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
                 </button>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">
-                    {editing.kind === "monthly" ? "Monthly test" : "Practice quiz"}
+                    {MCQ_TYPES[editing.kind].label}
                   </p>
                   <h2 className="mt-1 text-xl font-semibold">{exam.currentData.title}</h2>
                   <p className="mt-2 text-sm text-stone-500">
@@ -153,7 +119,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
                 exam={editing.id === "new" ? undefined : (exam.currentData ?? editing.original)}
                 kind={editing.kind}
                 initialInput={editing.draft}
-                initialQuestions={editing.id === "new" && editing.kind === "practice" ? importedQuestions : undefined}
+                initialQuestions={editing.id === "new" ? importedQuestions : undefined}
                 key={editing.id}
                 onClose={() => setEditing(null)}
                 onSaveError={(input, original) => setFailedSaves((items) => [...items, { key: crypto.randomUUID(), input, exam: original }])}
@@ -166,56 +132,63 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
           </>
         ) : (
           <>
-            <nav aria-label="Practice quiz pages" className="mb-6 flex gap-1 overflow-x-auto border-b border-[#eadfca]">
-              {sections.map((item) => (
-                <Link key={item.id} href={`/dashboard/practice-quiz/${item.id === "practice" ? "practice-quiz" : item.id === "monthly" ? "monthly-test" : item.id}`}
-                  aria-current={tab === item.id ? "page" : undefined}
-                  className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold transition-colors hover:bg-amber-50 hover:text-amber-900 ${tab === item.id ? "border-amber-700 text-amber-900" : "border-transparent text-stone-500"}`}>
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-            <div>
-              {(tab === "summary" || tab === "batch") && (
-                <McqDashboardSummary
-                  manage={tab === "batch"}
-                  canUpdate={permissions.can("update")}
-                  canCreate={permissions.can("create")}
-                  onEditBatch={setBatchEditing}
-                  onNewQuiz={(kind) => {
-                    setImportedQuestions([]);
-                    setEditing({ id: "new", kind });
-                  }}
-                  onResults={results}
-                />
-              )}
-              {(tab === "practice" || tab === "monthly") && (
-                <div className="space-y-4">
-                  <div>
-                    <h2 className="text-lg font-semibold text-stone-900">
-                      {tab === "practice" ? "Practice quizzes" : "Monthly tests"}
-                    </h2>
-                  </div>
-                  <McqLibrary
-                    key={tab}
-                    kind={tab}
-                    canUpdate={permissions.can("update")}
-                    canDelete={permissions.can("delete")}
-                    onEdit={(id) => setEditing({ id, kind: tab })}
-                    onView={(id) => setEditing({ id, kind: tab, view: true })}
-                  />
+            {tab === "batch" && permissions.can("create") && (
+              <div className="mb-4 flex justify-end">
+                <button className="primary-button" onClick={() => setBatchEditing("new")} type="button">
+                  <Plus className="h-4 w-4" /> New batch
+                </button>
+              </div>
+            )}
+            {(tab === "summary" || tab === "batch") && (
+              <McqDashboardSummary
+                manage={tab === "batch"}
+                canUpdate={permissions.can("update")}
+                canCreate={permissions.can("create")}
+                onEditBatch={setBatchEditing}
+                onNewQuiz={(kind) => {
+                  setImportedQuestions([]);
+                  setEditing({ id: "new", kind });
+                }}
+                onResults={results}
+              />
+            )}
+            {isMcqExamKind(tab) && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-lg font-semibold text-stone-900">{MCQ_TYPES[tab].plural}</h2>
+                  {permissions.can("create") && (
+                    <button
+                      className="primary-button"
+                      onClick={() => {
+                        setImportedQuestions([]);
+                        if (tab !== "monthly") setImportKind(tab);
+                        else setEditing({ id: "new", kind: tab });
+                      }}
+                      type="button"
+                    >
+                      <Plus className="h-4 w-4" /> New {MCQ_TYPES[tab].action}
+                    </button>
+                  )}
                 </div>
-              )}
-              {tab === "students" && <McqStudents />}
-              {tab === "results" && (
-                <McqResults
+                <McqLibrary
+                  key={tab}
+                  kind={tab}
+                  canUpdate={permissions.can("update")}
                   canDelete={permissions.can("delete")}
-                  initialBatch={resultBatch}
-                  initialQuiz={resultQuiz}
-                  key={`${resultBatch}:${resultQuiz}`}
+                  onEdit={(id) => setEditing({ id, kind: tab })}
+                  onView={(id) => setEditing({ id, kind: tab, view: true })}
                 />
-              )}
-            </div>
+              </div>
+            )}
+            {tab === "students" && <McqStudents />}
+            {tab === "results" && (
+              <McqResults
+                canDelete={permissions.can("delete")}
+                initialBatch={resultBatch}
+                initialQuiz={resultQuiz}
+                key={`${resultBatch}:${resultQuiz}`}
+              />
+            )}
           </>
         )}
         {batchEditing && (
@@ -226,13 +199,14 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
             onSaveError={(title, batch) => setFailedBatches((items) => [...items, { key: crypto.randomUUID(), title, batch }])}
           />
         )}
-        {showPdfImport && (
+        {importKind && (
           <McqPdfImportDialog
-            onClose={() => setShowPdfImport(false)}
+            kind={importKind}
+            onClose={() => setImportKind(null)}
             onStart={(questions) => {
               setImportedQuestions(questions);
-              setShowPdfImport(false);
-              setEditing({ id: "new", kind: "practice" });
+              setImportKind(null);
+              setEditing({ id: "new", kind: importKind });
             }}
           />
         )}

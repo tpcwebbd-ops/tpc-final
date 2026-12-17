@@ -15,6 +15,7 @@ import {
   listMcqStudents,
   listMcqExams,
   listMcqBatches,
+  mcqAssessmentChoices,
   mcqBatchOptions,
   mcqDashboardSummary,
   mcqExamResult,
@@ -46,6 +47,14 @@ export async function GET(request: Request) {
     if (params.get("summary") === "true") return mcqJson(await mcqDashboardSummary());
     if (params.get("batches") === "true") return mcqJson(await listMcqBatches(mcqPage(params.get("page")), sort));
     if (params.get("options") === "true") return mcqJson(await mcqBatchOptions());
+    if (params.get("choices") === "true")
+      return mcqJson(
+        await mcqAssessmentChoices({
+          kind: params.get("kind") as McqExamKind,
+          page: mcqPage(params.get("page")),
+          q: params.get("q") || undefined,
+        }),
+      );
     if (params.get("quizOptions") === "true") return mcqJson(await mcqQuizOptions());
     if (params.get("bank") === "true")
       return mcqJson(
@@ -98,7 +107,7 @@ async function save(request: Request, editing: boolean) {
     }
     if (params.get("assignment") === "true") {
       if (!editing || typeof body?.id !== "string" || (body.batchId !== null && typeof body.batchId !== "string"))
-        throw new McqExamError(400, "Provide a practice quiz and batch.");
+        throw new McqExamError(400, "Provide an assessment and batch.");
       if (body.action !== undefined && body.action !== "add" && body.action !== "remove")
         throw new McqExamError(400, "Invalid assignment action.");
       return mcqJson(await assignMcqExam(body.id, body.batchId, body.action));

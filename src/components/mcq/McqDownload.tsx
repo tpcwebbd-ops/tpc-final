@@ -40,7 +40,7 @@ export function McqExamDownload({ id, answers }: { id: string; answers: boolean 
   return (
     <button className="secondary-button" disabled={busy} onClick={() => void download()} type="button">
       {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}{" "}
-      {answers ? "Answers PDF" : "Questions PDF"}
+      {answers ? "Answers" : "Questions"}
     </button>
   );
 }

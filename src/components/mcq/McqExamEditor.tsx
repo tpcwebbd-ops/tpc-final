@@ -16,6 +16,7 @@ import {
   DEFAULT_MCQ_ATTEMPTS,
   DEFAULT_MCQ_MARKS,
   MAX_MCQ_QUESTIONS,
+  MCQ_TYPES,
   mcqExamQuestions,
   mcqTotalMarks,
   validateMcqExam,
@@ -55,6 +56,7 @@ export default function McqExamEditor({
   onSaveError?: (input: McqExamInput, exam?: McqExam) => void;
   onClose: () => void;
 }) {
+  const label = MCQ_TYPES[exam?.kind ?? kind].action;
   const [title, setTitle] = useState(initialInput?.title ?? exam?.title ?? "");
   const [maxAttempts, setMaxAttempts] = useState(initialInput?.maxAttempts ?? exam?.maxAttempts ?? DEFAULT_MCQ_ATTEMPTS);
   const [status, setStatus] = useState<McqExamStatus>(initialInput?.status ?? exam?.status ?? "draft");
@@ -103,7 +105,7 @@ export default function McqExamEditor({
     <form className="space-y-5" onSubmit={(event) => void submit(event)}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">
-          {exam ? "Edit" : "New"} {kind === "monthly" ? "monthly test" : "practice quiz"}
+          {exam ? "Edit" : "New"} {label}
         </h2>
         <button className="secondary-button" disabled={isLoading} onClick={onClose} type="button">
           Cancel
@@ -286,7 +288,7 @@ export default function McqExamEditor({
         )}
         <div className="flex flex-wrap gap-2 border-t border-[#eadfca] pt-4">
           <button className="primary-button" type="submit">
-            {isLoading ? "Saving…" : "Save practice quiz"}
+            {isLoading ? "Saving…" : `Save ${label}`}
           </button>
           <button className="secondary-button" onClick={onClose} type="button">
             Cancel
@@ -340,7 +342,7 @@ function McqQuestionBank({
       </div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_160px_1fr_auto]">
         <select
-          aria-label="Source practice quiz"
+          aria-label="Source assessment"
           className="input"
           onChange={(event) => {
             setBatchId(event.target.value);
@@ -348,12 +350,12 @@ function McqQuestionBank({
           }}
           value={batchId}
         >
-          <option value="">All practice quizzes</option>
+          <option value="">All assessments</option>
           {(options.currentData ?? [])
             .filter((batch) => batch.id !== excludeId)
             .map((batch) => (
               <option key={batch.id} value={batch.id}>
-                {batch.title}
+                {batch.title} · {MCQ_TYPES[batch.kind ?? "practice"].label}
               </option>
             ))}
         </select>

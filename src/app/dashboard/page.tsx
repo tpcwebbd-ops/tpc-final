@@ -13,14 +13,13 @@ import { useMemo } from "react";
 
 import { authClient } from "@/app/api/lib/auth-client";
 import { iconMap } from "@/components/all-icons/all-icons";
+import DashboardSectionGrid from "@/components/dashboard-ui/DashboardSectionGrid";
 import { LoadingState } from "@/components/ui/loading-state";
 import { dashboardCan } from "@/lib/dashboard/permissions";
 import { removeRetiredSidebarDescendants } from "@/lib/dashboard/retired-routes";
 import { useGetCategoriesQuery } from "@/redux/features/dashboard/categories/categoriesSlice";
 import { useGetMediaQuery } from "@/redux/features/dashboard/media/mediaSlice";
 import { useGetSidebarsQuery } from "@/redux/features/dashboard/sidebars/sidebarSlice";
-
-const sidebarCardColors = ["#8b5cf6", "#0ea5e9", "#10b981", "#f59e0b", "#f43f5e", "#14b8a6", "#f97316"];
 
 export default function DashboardHomePage() {
   const { data: session, isPending } = authClient.useSession();
@@ -136,55 +135,15 @@ export default function DashboardHomePage() {
             </span>
           </div>
           {items.length ? (
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {items.map((item, index) => {
-                const parentName = item.parentId ? sidebarItemById.get(item.parentId)?.name : null;
-                const color = sidebarCardColors[index % sidebarCardColors.length];
-                const icon = iconMap[item.icon] ?? <PanelLeft className="h-5 w-5" />;
-
-                return (
-                  <Link
-                    className="group relative isolate flex min-h-40 animate-[sidebar-editor-row-enter_420ms_cubic-bezier(.22,1,.36,1)_both] flex-col overflow-hidden rounded-sm border border-[#eadfca] bg-white p-5 shadow-sm transition duration-500 ease-out hover:-translate-y-1.5 hover:border-amber-300 hover:shadow-[0_24px_50px_-28px_rgba(120,53,15,.48)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 motion-reduce:animate-none motion-reduce:transition-none"
-                    href={item.url || "/dashboard"}
-                    key={item.id}
-                    style={{ animationDelay: `${Math.min(index, 12) * 45}ms` }}
-                    title={`Open ${item.name}`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -right-9 -top-10 -z-10 h-32 w-32 rounded-full blur-2xl transition duration-700 group-hover:scale-150"
-                      style={{ backgroundColor: `${color}2b` }}
-                    />
-                    <span className="flex items-start justify-between gap-3">
-                      <span
-                        aria-hidden="true"
-                        className="grid h-12 w-12 shrink-0 place-items-center rounded-sm text-white shadow-sm transition duration-500 group-hover:rotate-6 group-hover:scale-110"
-                        style={{ backgroundColor: color }}
-                      >
-                        {icon}
-                      </span>
-                      <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-stone-400 transition duration-500 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-amber-800" />
-                    </span>
-                    <span className="mt-4 block min-w-0">
-                      {parentName && (
-                        <span className="mb-1 block truncate text-[11px] font-medium uppercase tracking-wide text-stone-400">
-                          {parentName}
-                        </span>
-                      )}
-                      <span className="block truncate font-semibold text-stone-900 transition-colors group-hover:text-amber-900">
-                        {item.name}
-                      </span>
-                      <span className="mt-1 block truncate text-xs text-stone-500">{item.url}</span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-5 bottom-0 h-0.5 origin-left scale-x-0 transition-transform duration-500 group-hover:scale-x-100"
-                      style={{ backgroundColor: color }}
-                    />
-                  </Link>
-                );
-              })}
-            </div>
+            <DashboardSectionGrid
+              items={items.map((item) => ({
+                id: item.id,
+                name: item.name,
+                url: item.url,
+                parentName: item.parentId ? sidebarItemById.get(item.parentId)?.name : null,
+                icon: iconMap[item.icon] ?? <PanelLeft className="h-5 w-5" />,
+              }))}
+            />
           ) : (
             <div className="mt-4 rounded-sm border border-dashed border-[#dfd2bb] bg-white/70 p-8 text-center text-sm text-stone-600">
               No sidebar sections are available for your account yet.

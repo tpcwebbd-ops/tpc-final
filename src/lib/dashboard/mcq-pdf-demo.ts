@@ -3,7 +3,7 @@
 | setting up the practice quiz PDF template
 |-----------------------------------------
 */
-export const MCQ_PDF_REQUIREMENTS = `Convert the uploaded PDF into one or more downloadable, text-based PDFs that can be imported into my practice quiz system.
+export const MCQ_PDF_REQUIREMENTS = `Convert the uploaded PDF into one or more downloadable, text-based PDFs that can be imported into my MCQ system.
 
 Extract all multiple-choice questions, their four options, and their correct answers from the source. Preserve their original language, wording, order, and meaning. Use OCR if the source is scanned, but make sure the output PDF contains selectable, searchable text, not images of text. Embed suitable fonts so Bengali and other characters remain readable and extract correctly.
 
@@ -31,7 +31,7 @@ Requirements:
 - Keep each PDF at or below 200 questions, 100 pages, and 10 MB. If needed, split the output into multiple PDFs and preserve every question in order.
 - Return the finished PDF file or files for download, not just instructions or a preview.`;
 
-export async function createMcqDemoPdf() {
+export async function createMcqDemoPdf(title = "Practice Quiz") {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const questions = [
@@ -43,7 +43,7 @@ export async function createMcqDemoPdf() {
   ];
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(17);
-  pdf.text("Practice Quiz - PDF Template", 18, 19);
+  pdf.text(`${title} - PDF Template`, 18, 19);
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(10);
   pdf.text("Use this format for each question. Write each option and answer on its own line.", 18, 27);

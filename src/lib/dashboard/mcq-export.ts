@@ -8,6 +8,7 @@
 
 import { marksheetLogo } from "./exam-marksheet";
 import {
+  MCQ_TYPES,
   mcqDate,
   mcqDuration,
   mcqQuestionMarks,
@@ -23,7 +24,7 @@ function examLines(exam: McqExam, answers: boolean): Line[] {
   const lines: Line[] = [
     { text: exam.title, heading: true },
     {
-      text: `${exam.kind === "monthly" ? "Monthly test" : "Practice quiz"} · ${exam.status} · ${exam.questions.length} questions · ${mcqTotalMarks(exam.questions)} marks · ${exam.maxAttempts} attempts`,
+      text: `${MCQ_TYPES[exam.kind ?? "practice"].label} · ${exam.status} · ${exam.questions.length} questions · ${mcqTotalMarks(exam.questions)} marks · ${exam.maxAttempts} attempts`,
       muted: true,
     },
     { text: `Assessment ID: ${exam.id} · Slug: ${exam.slug}` },
@@ -206,7 +207,7 @@ async function renderPracticePdf(exam: McqExam, filename: string, answers: boole
     ctx.fillRect(0, 0, canvas.width, 8);
     ctx.drawImage(logo, margin, 42, 165, Math.min(62, (logo.height / logo.width) * 165));
     ctx.textAlign = "right";
-    text(exam.kind === "monthly" ? "MONTHLY TEST" : "PRACTICE QUIZ", canvas.width - margin, 34, 25, true, "#9a4a1d");
+    text(MCQ_TYPES[exam.kind ?? "practice"].title.toUpperCase(), canvas.width - margin, 34, 25, true, "#9a4a1d");
     text(`Date: ${date}`, canvas.width - margin, 68, 19, false, "#57534e");
     const titleLines = wrap(`${answers ? "Answer key" : "Question paper"}: ${exam.title}`, width - 240, 24, true);
     titleLines.forEach((line, index) => text(line, canvas.width - margin, 99 + index * 30, 24, true));
@@ -401,7 +402,7 @@ export async function downloadMcqBatchPdf(batch: McqBatchSummary, exams: McqExam
   }
 
   start();
-  text("PRACTICE QUIZ", margin, y + 60, 21, true, "#a9541c");
+  text("MCQ ASSESSMENTS", margin, y + 60, 21, true, "#a9541c");
   y += 110;
   paragraph("Batch report", { size: 48, bold: true, gap: 20 });
   paragraph(batch.title, { size: 34, bold: true, gap: 65 });
@@ -434,7 +435,7 @@ export async function downloadMcqBatchPdf(batch: McqBatchSummary, exams: McqExam
   if (!exams.length) paragraph("No assessments assigned.", { color: "#78716c" });
   exams.forEach((exam) => {
     heading(exam.title);
-    paragraph(`${exam.questions.length} questions  |  ${mcqTotalMarks(exam.questions)} marks  |  ${exam.status}`, { size: 19, color: "#78716c", gap: 20 });
+    paragraph(`${MCQ_TYPES[exam.kind ?? "practice"].label}  |  ${exam.questions.length} questions  |  ${mcqTotalMarks(exam.questions)} marks  |  ${exam.status}`, { size: 19, color: "#78716c", gap: 20 });
     if (!exam.questions.length) paragraph("No questions have been added.", { color: "#78716c" });
     exam.questions.forEach((question, index) => {
       paragraph(`${index + 1}. ${question.question} (${mcqQuestionMarks(question)} marks)`, { bold: true, gap: 6 });

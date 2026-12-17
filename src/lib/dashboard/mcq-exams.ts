@@ -8,7 +8,26 @@ export const DEFAULT_MCQ_ATTEMPTS = 3;
 export const DEFAULT_MCQ_MARKS = 2;
 export const MAX_MCQ_QUESTIONS = 200;
 export const UNASSIGNED_MCQ_BATCH = "__unassigned__";
-export type McqExamKind = "practice" | "monthly";
+export const MCQ_KINDS = ["practice", "monthly", "workbook"] as const;
+export type McqExamKind = (typeof MCQ_KINDS)[number];
+export const MCQ_TYPES = {
+  practice: { title: "Practice Quiz", label: "Practice quiz", action: "practice quiz", plural: "Practice quizzes", path: "practice-quiz", prefix: "PQ" },
+  monthly: { title: "Monthly Test", label: "Monthly test", action: "monthly test", plural: "Monthly tests", path: "monthly-test", prefix: "MT" },
+  workbook: { title: "Word Book", label: "Word Book", action: "Word Book", plural: "Word Book", path: "word-book", prefix: "WQ" },
+} as const;
+
+export function isMcqExamKind(value: unknown): value is McqExamKind {
+  return MCQ_KINDS.some((kind) => kind === value);
+}
+
+export const mcqSections = [
+  { id: "summary", label: "Summary" },
+  { id: "batch", label: "Batch" },
+  ...MCQ_KINDS.map((id) => ({ id, label: MCQ_TYPES[id].title })),
+  { id: "results", label: "Result" },
+  { id: "students", label: "Students" },
+] as const;
+
 export type McqNameSort = "recent" | "name-asc" | "name-desc";
 export type McqExamStatus = "draft" | "running" | "closed";
 export const mcqExamStatus = (status?: McqExamStatus): McqExamStatus => status ?? "running";
@@ -49,6 +68,7 @@ export type McqAttemptSummary = {
   id: string;
   examId: string;
   examTitle: string;
+  kind?: McqExamKind;
   studentName: string;
   mobile: string;
   attemptNumber: number;
@@ -84,6 +104,7 @@ export type McqActiveAttempt = {
 export type McqStudentState =
   { status: "in-progress"; attempt: McqActiveAttempt } | { status: "submitted"; result: McqResult };
 export type McqPublicExam = {
+  kind: McqExamKind;
   questions: Omit<McqQuestion, "correctOptionIndex">[];
   batchId: string | null;
   batchTitle: string | null;
@@ -127,6 +148,13 @@ export type McqQuizOption = {
   batchIds?: string[];
   kind?: McqExamKind;
 };
+export const MCQ_CHOICE_PAGE_SIZE = 10;
+export type McqChoiceFilters = { kind: McqExamKind; page: number; q?: string };
+export type McqChoicePage = {
+  items: { id: string; title: string; status: McqExamStatus; batchIds: string[] }[];
+  total: number;
+  page: number;
+};
 export type McqQuestionBankItem = { examId: string; examTitle: string; status: McqExamStatus; question: McqQuestion };
 export type McqQuestionBankPage = { items: McqQuestionBankItem[]; total: number; page: number };
 export type McqDashboardSummary = {
@@ -137,10 +165,13 @@ export type McqDashboardSummary = {
   latestResult: McqAttemptSummary | null;
   practiceStudents?: number;
   monthlyStudents?: number;
+  workbookStudents?: number;
   bestPractice?: { title: string; average: number } | null;
   worstPractice?: { title: string; average: number } | null;
   bestMonthly?: { title: string; average: number } | null;
   worstMonthly?: { title: string; average: number } | null;
+  bestWorkbook?: { title: string; average: number } | null;
+  worstWorkbook?: { title: string; average: number } | null;
   topBatches: { id: string; title: string; average: number; students: number }[];
 };
 export type McqResultFilters = {
@@ -188,7 +219,7 @@ export function validateMcqExam(value: unknown): McqExamInput {
   const status = input.status ?? "running";
   const batchId = input.batchId;
   const kind = input.kind ?? "practice";
-  if (kind !== "practice" && kind !== "monthly") throw new McqExamError(400, "Select a valid assessment type.");
+  if (!isMcqExamKind(kind)) throw new McqExamError(400, "Select a valid assessment type.");
   if (!title || title.length > 240) throw new McqExamError(400, "Enter an exam title of up to 240 characters.");
   if (typeof maxAttempts !== "number" || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 100)
     throw new McqExamError(400, "Maximum attempts must be between 1 and 100.");

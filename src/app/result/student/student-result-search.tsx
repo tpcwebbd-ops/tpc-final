@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import McqResultView from "@/components/mcq/McqResultView";
 import { LoadingState } from "@/components/ui/loading-state";
-import { mcqDate, mcqDuration, type McqPublicStudentBatch, type McqResult, type McqStudentReport, type McqStudentResult } from "@/lib/dashboard/mcq-exams";
+import { MCQ_TYPES, mcqDate, mcqDuration, type McqPublicStudentBatch, type McqResult, type McqStudentReport, type McqStudentResult } from "@/lib/dashboard/mcq-exams";
 
 type PublicReport = McqStudentReport & { batches: McqPublicStudentBatch[] };
 
@@ -130,7 +130,7 @@ export default function StudentResultSearch() {
               {batch.quizzes.map((quiz) => (
                 <div key={quiz.id} className="flex flex-col gap-3 px-4 py-4 transition hover:bg-amber-50/40 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                   <div className="min-w-0"><p className="break-words font-medium text-stone-900">{quiz.title}</p>
-                    <p className="mt-1 text-xs text-stone-500">{quiz.kind === "monthly" ? "Monthly test" : "Practice quiz"}{quiz.status !== "running" ? " · Closed" : ""}</p></div>
+                    <p className="mt-1 text-xs text-stone-500">{MCQ_TYPES[quiz.kind].label}{quiz.status !== "running" ? " · Closed" : ""}</p></div>
                   {quiz.status === "running" ? <QuizLink quiz={quiz} report={report} label={participation === "in-progress" ? "Open quiz" : "Participate now"} />
                     : <span className="text-sm text-stone-500">Not open</span>}
                 </div>
@@ -181,7 +181,7 @@ export default function StudentResultSearch() {
                 const quiz = report.batches.find((batch) => batch.id === result.batchId)?.quizzes.find((item) => item.id === result.examId);
                 return <article key={result.id} className="rounded-xl border border-[#eadfca] bg-white p-4 shadow-sm transition hover:border-amber-300 sm:p-5">
                   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words font-semibold text-stone-900">{result.examTitle}</h3>
-                    <p className="mt-1 text-sm text-stone-600">{result.kind === "monthly" ? "Monthly test" : "Practice quiz"} · {result.batchTitle ?? "Batch not recorded"}</p>
+                    <p className="mt-1 text-sm text-stone-600">{MCQ_TYPES[result.kind].label} · {result.batchTitle ?? "Batch not recorded"}</p>
                     <p className="mt-1 text-xs text-stone-500">Attempt {result.attemptNumber} · {mcqDate(result.submittedAt)} · {mcqDuration(result.totalTimeMs)}</p></div>
                     <p className="shrink-0 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm font-bold text-amber-900">{result.score} / {result.totalMarks}</p></div>
                   <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="secondary-button" disabled={seconds > 0} onClick={() => void viewResult(result)}><Eye className="h-4 w-4" /> View</button>

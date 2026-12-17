@@ -9,12 +9,13 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Copy, Download, FileUp, X } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 
-import type { McqQuestion } from "@/lib/dashboard/mcq-exams";
+import { MCQ_TYPES, type McqExamKind, type McqQuestion } from "@/lib/dashboard/mcq-exams";
 import { createMcqDemoPdf, MCQ_PDF_REQUIREMENTS } from "@/lib/dashboard/mcq-pdf-demo";
 import { parseMcqPdfText, pdfItemsToText } from "@/lib/dashboard/mcq-pdf-import";
 
-async function downloadDemo() {
-  (await createMcqDemoPdf()).save("practice-quiz-demo.pdf");
+async function downloadDemo(kind: McqExamKind) {
+  const { title, path } = MCQ_TYPES[kind];
+  (await createMcqDemoPdf(title)).save(`${path}-demo.pdf`);
 }
 
 async function extractPdf(file: File) {
@@ -40,9 +41,11 @@ async function extractPdf(file: File) {
 }
 
 export default function McqPdfImportDialog({
+  kind,
   onClose,
   onStart,
 }: {
+  kind: McqExamKind;
   onClose: () => void;
   onStart: (questions: McqQuestion[]) => void;
 }) {
@@ -96,7 +99,7 @@ export default function McqPdfImportDialog({
         <Dialog.Backdrop className="fixed inset-0 z-[70] bg-stone-950/50 backdrop-blur-sm" />
         <Dialog.Popup className="fixed left-1/2 top-1/2 z-[80] max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xm border border-[#eadfca] bg-white p-6 shadow-2xl outline-none">
           <div className="flex items-start justify-between gap-4">
-            <Dialog.Title className="text-xl font-semibold text-stone-900">Create a practice quiz</Dialog.Title>
+            <Dialog.Title className="text-xl font-semibold text-stone-900">Create a {MCQ_TYPES[kind].action}</Dialog.Title>
             <Dialog.Close
               aria-label="Close"
               className="rounded-xm p-1 text-stone-500 transition hover:bg-amber-50 hover:text-amber-800 disabled:opacity-60"
@@ -142,7 +145,7 @@ export default function McqPdfImportDialog({
               className="secondary-button"
               disabled={busy}
               onClick={() =>
-                void downloadDemo().catch(() => setError("Could not download the demo PDF. Please try again."))
+                void downloadDemo(kind).catch(() => setError("Could not download the demo PDF. Please try again."))
               }
               type="button"
             >

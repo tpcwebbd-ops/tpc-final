@@ -11,6 +11,7 @@ const cards = [
   ["default", "Test Preparation Center", "#174bbb"],
   ["practice-quiz", "Practice Quiz", "#1165d9"],
   ["monthly-test", "Monthly Test", "#782bbc"],
+  ["word-book", "Word Book", "#0b8177"],
   ["final-exam", "Final Exam", "#dd2332"],
   ["class-materials", "Class Materials", "#047978"],
   ["kids-spoken", "Kids Spoken English", "#125ccc"],

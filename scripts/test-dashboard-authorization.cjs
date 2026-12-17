@@ -149,12 +149,12 @@ function assign(flag, name, grants = {}) {
     for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/practice-quiz/v1", method)).allowed, false);
     }
-    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "results", "students"]) {
+    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "results", "students"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/practice-quiz/${route}`, "GET")).allowed, false);
     }
     assign("true", "Editor", { practicequiz: { ...permissions.emptyDashboardPermission, read: true, create: true } });
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/practice-quiz", "GET")).allowed, true);
-    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "results", "students"]) {
+    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "results", "students"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/practice-quiz/${route}`, "GET")).allowed, true);
     }
     for (const resource of ["practice-quiz", "mcq"]) {

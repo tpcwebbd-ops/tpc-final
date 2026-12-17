@@ -8,6 +8,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import McqStudentExam from "@/components/mcq/McqStudentExam";
+import { parseMcqCode } from "@/lib/dashboard/mcq-short-link";
 import { mcqMetadata } from "@/lib/pages/mcq-metadata";
 import { mcqBatchLinkDetails } from "@/lib/services/mcq-exams";
 
@@ -15,13 +16,12 @@ type Props = { params: Promise<{ code: string; quiz: string }> };
 
 const resolveQuiz = cache(async (code: string, quiz: string) => {
   const batch = /^B([1-9][0-9]{0,4})$/.exec(code);
-  const assessment = /^(PQ|MT)([1-9][0-9]{0,4})$/.exec(quiz);
+  const assessment = parseMcqCode(quiz);
   if (!batch || !assessment) notFound();
   const batchValue = Number(batch[1]);
-  const quizValue = Number(assessment[2]);
-  if (batchValue >= 36 ** 3 || quizValue >= 36 ** 3) notFound();
+  if (batchValue >= 36 ** 3) notFound();
   const batchCode = batchValue.toString(36).toUpperCase().padStart(3, "0");
-  const details = await mcqBatchLinkDetails(batchCode, assessment[1] === "MT" ? "monthly" : "practice", quizValue);
+  const details = await mcqBatchLinkDetails(batchCode, assessment.kind, assessment.number);
   if (!details) notFound();
   return { details, batchCode };
 });

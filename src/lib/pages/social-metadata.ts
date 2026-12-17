@@ -13,6 +13,7 @@ const cards = {
   home: ["homepage.png", "Test Preparation Center — Excel with TestPrep!"],
   practice: ["practice-quiz.png", "TestPrep Practice Quiz"],
   monthly: ["monthly-test.png", "TestPrep Monthly Test"],
+  workbook: ["word-book.png", "TestPrep Word Book"],
   final: ["final-exam.png", "TestPrep Final Exam"],
   materials: ["class-materials.png", "TestPrep Class Materials"],
   kids: ["kids-spoken.png", "TestPrep Kids Spoken English"],
@@ -39,6 +40,7 @@ const pageCards = new Map<string, SocialCard>([
   ["class-materials", "materials"],
   ["practice-quiz", "practice"],
   ["monthly-test", "monthly"],
+  ["word-book", "workbook"],
   ["final-exam", "final"],
   ["quiz-result", "results"],
 ]);

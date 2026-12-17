@@ -11,6 +11,8 @@ import type {
   McqBatch,
   McqBatchOption,
   McqBatchesPage,
+  McqChoiceFilters,
+  McqChoicePage,
   McqDashboardSummary,
   McqExam,
   McqExamInput,
@@ -93,6 +95,10 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
       }),
       providesTags: [tag("BATCHES")],
       keepUnusedDataFor: 600,
+    }),
+    getMcqAssessmentChoices: build.query<McqChoicePage, McqChoiceFilters>({
+      query: (params) => ({ url: "practice-quiz/v1", params: { ...params, choices: "true" } }),
+      providesTags: [tag("OPTIONS")],
     }),
     getMcqQuizOptions: build.query<McqQuizOption[], void>({
       query: () => ({ url: "practice-quiz/v1", params: { quizOptions: "true" } }),
@@ -411,6 +417,7 @@ export const {
   useGetMcqSummaryQuery,
   useGetMcqBatchOptionsQuery,
   useGetMcqBatchesQuery,
+  useGetMcqAssessmentChoicesQuery,
   useGetMcqQuizOptionsQuery,
   useGetMcqQuestionBankQuery,
   useSaveMcqExamMutation,

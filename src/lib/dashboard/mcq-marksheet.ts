@@ -5,10 +5,11 @@
 */
 
 import { marksheetLogo } from "./exam-marksheet";
-import { mcqDate, mcqDuration, mcqQuestionMarks, type McqResult } from "./mcq-exams";
+import { MCQ_TYPES, mcqDate, mcqDuration, mcqQuestionMarks, type McqResult } from "./mcq-exams";
 
 /** Both student and admin downloads use the attempt's original questions and answers. */
 export async function downloadMcqMarksheet(result: McqResult) {
+  const assessment = result.kind ? MCQ_TYPES[result.kind].title : "MCQ";
   const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), marksheetLogo(), document.fonts.ready]);
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
   const canvas = document.createElement("canvas");
@@ -82,7 +83,7 @@ export async function downloadMcqMarksheet(result: McqResult) {
     ctx.drawImage(logo, margin, 30, logoWidth, logoHeight);
     ctx.save();
     ctx.textAlign = "right";
-    text("PRACTICE QUIZ RESULT SHEET", canvas.width - margin, 31, 22, true, palette.brand);
+    text(`${assessment.toUpperCase()} RESULT SHEET`, canvas.width - margin, 31, 22, true, palette.brand);
     text("TestPrep Center | Examination record", canvas.width - margin, 64, 15, false, palette.muted);
     ctx.restore();
     rule(110);
@@ -242,7 +243,7 @@ export async function downloadMcqMarksheet(result: McqResult) {
   flushPage();
   pdf.setProperties({
     title: `${result.examTitle} - Result Sheet`,
-    subject: "Practice Quiz result and complete answer review",
+    subject: `${assessment} result and complete answer review`,
     author: "TestPrep Center",
   });
   const filenameTitle =

@@ -9,7 +9,7 @@ import { ArrowLeft, Download, Eye, Search, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { toast } from "@/components/ui/global-toast";
-import { mcqDate, mcqDuration, type McqNameSort, type McqStudentReport } from "@/lib/dashboard/mcq-exams";
+import { MCQ_TYPES, mcqDate, mcqDuration, type McqNameSort, type McqStudentReport } from "@/lib/dashboard/mcq-exams";
 import { downloadMcqStudentReport, studentReportAverage } from "@/lib/dashboard/mcq-student-report";
 import {
   useGetMcqResultQuery,
@@ -95,7 +95,7 @@ export default function McqStudents() {
       {!!students.currentData?.items.length && (
         <div className="overflow-x-auto rounded-xm border border-[#eadfca]">
           <table className="w-full text-left text-sm">
-            <caption className="sr-only">Quiz and monthly test students</caption>
+            <caption className="sr-only">Assessment participants</caption>
             <thead className="bg-[#faf5ec] text-stone-600">
               <tr>
                 {["Student", "Mobile", "Completed attempts", "Latest activity", ""].map((label, index) => (
@@ -208,7 +208,7 @@ function StudentReport({ report, onBack }: { report: McqStudentReport; onBack: (
       <div>
         <h3 className="text-lg font-semibold text-stone-900">All results</h3>
         <p className="mt-1 text-sm text-stone-500">
-          Practice quizzes and monthly tests, including every completed attempt.
+          All completed attempts for Practice Quiz, Monthly Test and Word Book.
         </p>
       </div>
       {!report.results.length && (
@@ -225,7 +225,7 @@ function StudentReport({ report, onBack }: { report: McqStudentReport; onBack: (
             <div className="flex flex-wrap items-center gap-2">
               <h4 className="break-words font-semibold text-stone-900">{result.examTitle}</h4>
               <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">
-                {result.kind === "monthly" ? "Monthly test" : "Practice quiz"}
+                {MCQ_TYPES[result.kind].label}
               </span>
             </div>
             <p className="mt-2 text-sm text-stone-500">

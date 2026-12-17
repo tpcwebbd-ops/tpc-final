@@ -19,10 +19,10 @@ import { mcqSlugFromShareAlias, mcqSlugFromSixCharacterCode } from "@/lib/servic
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   let slug = mcqSlugFromShortCode(code);
-  if (/^[0-9A-Z]{6}$/.test(code) || /^pq-/.test(code)) {
+  if (/^[0-9A-Z]{6}$/.test(code) || /^(?:pq|wq)-/.test(code)) {
     const limited = await rateLimitDistributed(request, "mcq-short-link", 60, 60_000);
     if (limited) return limited;
-    slug = code.startsWith("pq-") ? await mcqSlugFromShareAlias(code) : await mcqSlugFromSixCharacterCode(code);
+    slug = /^(?:pq|wq)-/.test(code) ? await mcqSlugFromShareAlias(code) : await mcqSlugFromSixCharacterCode(code);
   }
   if (!slug) return new Response("Assessment link not found.", { status: 404 });
   const destination = new URL(`/mcq/${slug}`, request.url);

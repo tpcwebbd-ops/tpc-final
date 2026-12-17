@@ -48,4 +48,10 @@ Look at the page '/dashboard/practice-quiz' and inside the
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
 
-Look at the menu 'src/components/menu/menu-3/...' and dashboard menu editor 'src/app/dashboard/admin/menu/edit?menuItem=menu-313af792-f5e5-45af-a77d-858468d94a64' Now please fix it so I can edit the menu form the dashboard. and Remove Dashboard button from the menu.
+Look all of 3 sub-path.        
+    - /dashboard/practice-quiz/practice-quiz 
+    - /dashboard/practice-quiz/monthly-test 
+    - /dashboard/practice-quiz/word-book 
+
+Now your task is update those 3 tabs as the following instructions. 
+- Add a new features so I can move Data [Pricatice quiz, Montly Test, Word Book - items] inside those 3 tabs. 

@@ -12,7 +12,7 @@
 |-----------------------------------------
 */
 import { marksheetLogo } from "./exam-marksheet";
-import { mcqDate, mcqDuration, mcqQuestionMarks, type McqResult, type McqStudentReport } from "./mcq-exams";
+import { MCQ_TYPES, mcqDate, mcqDuration, mcqQuestionMarks, type McqResult, type McqStudentReport } from "./mcq-exams";
 
 export function studentReportAverage(report: McqStudentReport) {
   const scored = report.results.filter((result) => result.totalMarks > 0);
@@ -132,7 +132,7 @@ export async function downloadMcqStudentReport(report: McqStudentReport, results
     space(90);
     paragraph(`${index + 1}. ${result.examTitle}`, 21, true);
     paragraph(
-      `Attempt ${result.attemptNumber}  ·  ${result.score} / ${result.totalMarks} marks  ·  ${mcqDuration(result.totalTimeMs)}`,
+      `${MCQ_TYPES[result.kind].label}  ·  Attempt ${result.attemptNumber}  ·  ${result.score} / ${result.totalMarks} marks  ·  ${mcqDuration(result.totalTimeMs)}`,
       17,
       false,
       "#78716c",

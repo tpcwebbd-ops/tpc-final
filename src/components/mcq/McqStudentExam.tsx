@@ -11,7 +11,7 @@
 import { Clock3, LoaderCircle } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { mcqDuration, mcqQuestionMarks, type McqActiveAttempt, type McqStudentState } from "@/lib/dashboard/mcq-exams";
+import { MCQ_TYPES, mcqDuration, mcqQuestionMarks, type McqActiveAttempt, type McqStudentState } from "@/lib/dashboard/mcq-exams";
 import { useGetPublicMcqQuery, useUpdatePublicMcqMutation } from "@/redux/features/dashboard/mcq-exams/mcqStudentApi";
 
 import { mcqApiError } from "./mcq-ui";
@@ -78,7 +78,7 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
             {!current || registerAgain ? (
               <>
                 <header>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">Practice Quiz</p>
+                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">{MCQ_TYPES[exam.kind ?? "practice"].title}</p>
                   <h1 className="mt-2 break-words text-2xl font-semibold">{exam.title}</h1>
                   <p className="mt-1 text-sm font-semibold text-stone-700">
                     {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}
@@ -108,7 +108,7 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
             ) : current.status === "in-progress" ? (
               <>
                 <header>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">Practice Quiz</p>
+                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">{MCQ_TYPES[exam.kind ?? "practice"].title}</p>
                   <h1 className="mt-1 break-words text-xl font-semibold">{exam.title}</h1>
                   <p className="mt-1 text-sm font-semibold text-stone-700">
                     {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}

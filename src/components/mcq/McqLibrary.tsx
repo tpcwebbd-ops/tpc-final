@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
+import { MCQ_TYPES } from "@/lib/dashboard/mcq-exams";
 import type { McqExamKind, McqExamSummary, McqNameSort } from "@/lib/dashboard/mcq-exams";
 import { mcqSharePath } from "@/lib/dashboard/mcq-short-link";
 import { useDeleteMcqExamMutation, useGetMcqExamsQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
@@ -39,7 +40,7 @@ export default function McqLibrary({
   const query = useGetMcqExamsQuery({ page, kind, sort }, { refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
   const [remove, removing] = useDeleteMcqExamMutation();
   const confirm = useConfirmDelete();
-  const label = kind === "monthly" ? "monthly test" : "practice quiz";
+  const plural = kind === "workbook" ? MCQ_TYPES[kind].plural : MCQ_TYPES[kind].plural.toLowerCase();
   async function destroy(item: McqExamSummary) {
     if (
       !(await confirm(
@@ -59,7 +60,7 @@ export default function McqLibrary({
   async function copy(item: McqExamSummary) {
     try {
       await navigator.clipboard.writeText(
-        new URL(mcqSharePath(item.slug, item.shortCode, undefined, item.shareAlias), window.location.origin).href,
+        new URL(mcqSharePath(item.slug, item.shortCode, undefined, item.shareAlias, kind), window.location.origin).href,
       );
       toast.success("Standalone link copied (no batch).");
     } catch {
@@ -70,7 +71,7 @@ export default function McqLibrary({
     <div className="space-y-3">
       <div className="flex justify-end">
         <McqNameSortControl
-          label={`${label}s`}
+          label={plural}
           value={sort}
           onChange={(value) => {
             setSort(value);
@@ -82,7 +83,7 @@ export default function McqLibrary({
       {query.isFetching && !query.currentData && <p className="p-6 text-sm text-stone-500">Loading assessments…</p>}
       {!query.isFetching && !query.error && !query.currentData?.items.length && (
         <div className="rounded-xm border border-dashed border-[#dfcfb3] bg-[#fffdfa] p-10 text-center text-sm text-stone-500">
-          No {label}s yet. Create one to get started.
+          No {plural} yet. Create one to get started.
         </div>
       )}
       {query.currentData?.items.map((item) => (
@@ -118,7 +119,7 @@ export default function McqLibrary({
               </button>
             )}
             <button className="secondary-button" onClick={() => void copy(item)} type="button">
-              <Copy className="h-4 w-4" /> Copy standalone link
+              <Copy className="h-4 w-4" /> Copy link
             </button>
             {canDelete && (
               <button

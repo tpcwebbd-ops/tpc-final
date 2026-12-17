@@ -8,18 +8,17 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import McqStudentExam from "@/components/mcq/McqStudentExam";
+import { parseMcqCode } from "@/lib/dashboard/mcq-short-link";
 import { mcqMetadata } from "@/lib/pages/mcq-metadata";
 import { mcqShareDetails } from "@/lib/services/mcq-exams";
 
 type Props = { params: Promise<{ code: string }> };
 
 const resolveQuiz = cache(async (code: string) => {
-  const match = /^(?:PQ|MT)([1-9][0-9]{0,4})$/.exec(code);
+  const match = parseMcqCode(code);
   if (!match) notFound();
-  const value = Number(match[1]);
-  if (value >= 36 ** 3) notFound();
-  const details = await mcqShareDetails({ shortCode: value.toString(36).toUpperCase().padStart(3, "0") });
-  if (!details) notFound();
+  const details = await mcqShareDetails({ shortCode: match.number.toString(36).toUpperCase().padStart(3, "0") });
+  if (!details || details.kind !== match.kind) notFound();
   return details;
 });
 

@@ -13,6 +13,7 @@ import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { toast } from "@/components/ui/global-toast";
 import { LoadingState } from "@/components/ui/loading-state";
 import {
+  MCQ_TYPES,
   mcqDate,
   mcqDuration,
   UNASSIGNED_MCQ_BATCH,
@@ -152,7 +153,7 @@ export default function McqResults({
           </select>
         </label>
         <label className="text-sm text-stone-600">
-          Practice quiz
+          Assessment
           <select
             className="input mt-1"
             onChange={(event) => {
@@ -163,11 +164,11 @@ export default function McqResults({
             }}
             value={filters.id}
           >
-            <option value="">All practice quizzes</option>
+            <option value="">All assessments</option>
             {quizzes.currentData
               ?.map((quiz) => (
                 <option key={quiz.id} value={quiz.id}>
-                  {quiz.title}
+                  {quiz.title} · {MCQ_TYPES[quiz.kind ?? "practice"].label}
                 </option>
               ))}
           </select>
@@ -237,7 +238,7 @@ export default function McqResults({
                   "Student",
                   "Mobile",
                   "Batch",
-                  "Practice quiz",
+                  "Assessment",
                   "Attempt",
                   "Marks",
                   "Total time",
@@ -256,7 +257,10 @@ export default function McqResults({
                   <td className="max-w-60 break-words px-3 py-3 font-medium">{item.studentName}</td>
                   <td className="px-3 py-3">{item.mobile}</td>
                   <td className="max-w-60 break-words px-3 py-3">{item.batchTitle ?? "Batch not recorded"}</td>
-                  <td className="max-w-60 break-words px-3 py-3">{item.examTitle}</td>
+                  <td className="max-w-60 break-words px-3 py-3">
+                    {item.examTitle}
+                    {item.kind && <span className="block text-xs text-stone-500">{MCQ_TYPES[item.kind].label}</span>}
+                  </td>
                   <td className="px-3 py-3">{item.attemptNumber}</td>
                   <td className="whitespace-nowrap px-3 py-3">
                     {item.score} / {item.totalMarks}
