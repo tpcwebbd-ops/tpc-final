@@ -23,7 +23,7 @@ export function isMcqExamKind(value: unknown): value is McqExamKind {
 const quizHome = "/dashboard/quiz";
 export const mcqDashboardPaths = {
   home: quizHome,
-  summary: `${quizHome}/summery`,
+  summary: `${quizHome}/summary`,
   batch: `${quizHome}/batch`,
   practice: `${quizHome}/${MCQ_TYPES.practice.path}`,
   monthly: `${quizHome}/${MCQ_TYPES.monthly.path}`,

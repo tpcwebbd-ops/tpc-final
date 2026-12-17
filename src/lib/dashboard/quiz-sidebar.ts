@@ -3,13 +3,19 @@ import { mcqDashboardPaths } from "@/lib/dashboard/mcq-exams";
 
 const legacyHome = "/dashboard/practice-quiz";
 const legacySections = new Map([
-  [`${legacyHome}/summary`, mcqDashboardPaths.summary],
   [`${legacyHome}/results`, mcqDashboardPaths.results],
   [`${legacyHome}/workbook-quiz`, mcqDashboardPaths.workbook],
 ]);
 
 // Keep saved sidebar IDs so existing role grants follow the renamed pages.
 export function normalizeQuizSidebar<T extends { url: string; name?: string }>(item: T): T {
+  if (item.url === `${legacyHome}/summery` || item.url === `${mcqDashboardPaths.home}/summery`) {
+    return {
+      ...item,
+      url: mcqDashboardPaths.summary,
+      ...(item.name === "Summery" && { name: "Summary" }),
+    };
+  }
   if (item.url === legacyHome) {
     return {
       ...item,

@@ -1387,7 +1387,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     const html = renderToStaticMarkup(React.createElement(Page));
     const links = [...html.matchAll(/<a [^>]+>.*?<\/a>/g)].map(([link]) => link);
     const expected = [
-      ["Summary", "summery"],
+      ["Summary", "summary"],
       ["Batch", "batch"],
       ["Practice Quiz", "practice-quiz"],
       ["Monthly Test", "monthly-test"],
@@ -1431,7 +1431,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": { useGetMcqExamQuery: () => ({}) },
     });
     for (const [path, content, action] of [
-      ["summery", "Summary content"],
+      ["summary", "Summary content"],
       ["batch", "Batch content", "New batch"],
       ["practice-quiz", "Library practice", "New practice quiz"],
       ["monthly-test", "Library monthly", "New monthly test"],

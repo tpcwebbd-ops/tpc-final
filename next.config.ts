@@ -44,8 +44,13 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
-        source: "/dashboard/practice-quiz/summary",
-        destination: "/dashboard/quiz/summery",
+        source: "/dashboard/practice-quiz/summery",
+        destination: "/dashboard/quiz/summary",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/quiz/summery",
+        destination: "/dashboard/quiz/summary",
         permanent: true,
       },
       {

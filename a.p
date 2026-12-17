@@ -48,23 +48,11 @@ Look at the page '/dashboard/practice-quiz' and inside the
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
 
-Look all of 6 sub-path.        
-    - /dashboard/practice-quiz/summery
-    - /dashboard/practice-quiz/batch 
-    - /dashboard/practice-quiz/practice-quiz 
-    - /dashboard/practice-quiz/monthly-test 
-    - /dashboard/practice-quiz/word-book 
-    - /dashboard/practice-quiz/result 
-    - /dashboard/practice-quiz/students 
+Look at the path        
+    - /dashboard/practice-quiz/summery 
     
-I Want to rename all of those like
+I Want to rename it.
 
-    - /dashboard/quiz/summery
-    - /dashboard/quiz/batch 
-    - /dashboard/quiz/practice-quiz 
-    - /dashboard/quiz/monthly-test 
-    - /dashboard/quiz/word-book 
-    - /dashboard/quiz/result 
-    - /dashboard/quiz/students 
+    - /dashboard/quiz/summary  
 
-    Now your task is update all path and also update innter text if needed.
+    Now your task is update the path and also update innter text if needed.

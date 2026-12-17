@@ -1,6 +1,6 @@
 /*
 |-----------------------------------------
-| setting up Quiz section page
+| setting up the Quiz summary page
 |-----------------------------------------
 */
 

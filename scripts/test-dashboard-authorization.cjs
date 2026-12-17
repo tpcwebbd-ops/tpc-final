@@ -154,18 +154,25 @@ function assign(flag, name, grants = {}) {
     for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/practice-quiz/v1", method)).allowed, false);
     }
-    for (const route of ["summery", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students"]) {
+    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/quiz/${route}`, "GET")).allowed, false);
     }
     assign("true", "Editor", { practicequiz: { ...permissions.emptyDashboardPermission, read: true, create: true } });
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/quiz", "GET")).allowed, true);
-    for (const route of ["summery", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students"]) {
+    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/quiz/${route}`, "GET")).allowed, true);
     }
     for (const resource of ["practice-quiz", "mcq"]) {
       for (const [method, expected] of [["GET", true], ["POST", true], ["PATCH", false], ["DELETE", false]]) {
         assert.equal((await auth.authorizeDashboardRequest(session, `/api/dashboard/${resource}/v1`, method)).allowed, expected);
       }
+    }
+  });
+  await check("saved summary links use the corrected URL and label", async () => {
+    for (const url of ["/dashboard/practice-quiz/summery", "/dashboard/quiz/summery"]) {
+      assert.deepEqual(quizSidebar.normalizeQuizSidebar({ id: "s", name: "Summery", url }), {
+        id: "s", name: "Summary", url: "/dashboard/quiz/summary",
+      });
     }
   });
   await check("saved Practice Quiz navigation retains its ID and permissions under Quiz", async () => {
