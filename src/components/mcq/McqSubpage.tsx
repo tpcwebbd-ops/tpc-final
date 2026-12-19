@@ -157,15 +157,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-lg font-semibold text-stone-900">{MCQ_TYPES[tab].plural}</h2>
                   {permissions.can("create") && (
-                    <button
-                      className="primary-button"
-                      onClick={() => {
-                        setImportedQuestions([]);
-                        if (tab !== "monthly") setImportKind(tab);
-                        else setEditing({ id: "new", kind: tab });
-                      }}
-                      type="button"
-                    >
+                    <button className="primary-button" onClick={() => setImportKind(tab)} type="button">
                       <Plus className="h-4 w-4" /> New {MCQ_TYPES[tab].action}
                     </button>
                   )}

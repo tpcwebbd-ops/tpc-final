@@ -44,15 +44,5 @@ Update full page '/dashboard/practice-quiz' with those tabs.
     - Add download button so I can download monthly test and it's all data in two pdf. make sure it will download all data for each monthly test and its answer.
 
 ------------------------------------------------------------------------------------------------------------
-Look at the page '/dashboard/practice-quiz' and inside the 
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
-
-Look at the path        
-    - /dashboard/practice-quiz/summery 
-    
-I Want to rename it.
-
-    - /dashboard/quiz/summary  
-
-    Now your task is update the path and also update innter text if needed.
