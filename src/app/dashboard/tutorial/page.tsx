@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 
-import tutorialFile from "../../../../import-data-page.json";
+import tutorialFile from "../../../data/import-data-page.json";
 
 type TutorialItem = {
   tag: string;

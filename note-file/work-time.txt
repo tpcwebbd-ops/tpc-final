@@ -1,18 +1,18 @@
 
-Work Date: 16 December 2026
+Work Date: 19 December 2026
 Work Type: Onsite
-Remaining Working Days: 4 days
+Remaining Working Days: 3 days
 
 Task Update:
-* Content: Working on short story 4 [65% complete].
-* Website: Working on the Home page and Menu and fix some bug. and publish it.
+* Content: Working on short story 4 [complete].
+* Website: Working on the Website and some PDF.
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
 
 Start Working 
 Date: 15 December 2026
 Work Type: Remote
-Remaining Working Days: 4 days
+Remaining Working Days: 3 days
 Task 1: Solve problem - MCQs for Batch 2 - Question 20
 Task 2: Create new features for Parents so that they can see students' results
 Task 3: Update the website home page
