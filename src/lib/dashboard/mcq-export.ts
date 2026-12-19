@@ -20,33 +20,6 @@ import {
 
 type Line = { text: string; heading?: boolean; muted?: boolean };
 
-function examLines(exam: McqExam, answers: boolean): Line[] {
-  const lines: Line[] = [
-    { text: exam.title, heading: true },
-    {
-      text: `${MCQ_TYPES[exam.kind ?? "practice"].label} · ${exam.status} · ${exam.questions.length} questions · ${mcqTotalMarks(exam.questions)} marks · ${exam.maxAttempts} attempts`,
-      muted: true,
-    },
-    { text: `Assessment ID: ${exam.id} · Slug: ${exam.slug}` },
-    { text: `Created: ${mcqDate(exam.createdAt)} · Updated: ${mcqDate(exam.updatedAt)} (BD)` },
-    { text: `Assigned batch IDs: ${(exam.batchIds ?? (exam.batchId ? [exam.batchId] : [])).join(", ") || "None"}` },
-  ];
-  if (!exam.questions.length) lines.push({ text: "No questions have been added." });
-  exam.questions.forEach((question, index) => {
-    lines.push({ text: `${index + 1}. ${question.question} (${question.marks ?? 2} marks)`, heading: true });
-    if (answers) {
-      lines.push({
-        text: `Answer: ${String.fromCharCode(65 + question.correctOptionIndex)}. ${question.options[question.correctOptionIndex] ?? "Unavailable"}`,
-      });
-    } else {
-      question.options.forEach((option, optionIndex) =>
-        lines.push({ text: `   ${String.fromCharCode(65 + optionIndex)}. ${option}` }),
-      );
-    }
-  });
-  return lines;
-}
-
 function resultLines(result: McqResult): Line[] {
   const lines: Line[] = [
     { text: `${result.studentName} · ${result.mobile}`, heading: true },
@@ -72,76 +45,6 @@ function resultLines(result: McqResult): Line[] {
   return lines;
 }
 
-async function renderPdf(title: string, filename: string, lines: Line[]) {
-  const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), marksheetLogo(), document.fonts.ready]);
-  const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
-  const canvas = document.createElement("canvas");
-  canvas.width = 1240;
-  canvas.height = 1754;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("PDF rendering is unavailable in this browser.");
-  const ctx = context;
-  const margin = 76,
-    width = canvas.width - margin * 2,
-    bottom = 1610;
-  let y = 0,
-    page = 0;
-  const text = (value: string, x: number, top: number, size: number, bold = false, color = "#292524") => {
-    ctx.font = `${bold ? "bold " : ""}${size}px Arial, "Nirmala UI", sans-serif`;
-    ctx.fillStyle = color;
-    ctx.fillText(value, x, top + size);
-  };
-  function start() {
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#a9541c";
-    ctx.fillRect(0, 0, canvas.width, 8);
-    ctx.drawImage(logo, margin, 36, 165, Math.min(62, (logo.height / logo.width) * 165));
-    ctx.textAlign = "right";
-    text("TESTPREP CENTER · ASSESSMENTS", canvas.width - margin, 48, 17, true, "#9a4a1d");
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#eadfca";
-    ctx.fillRect(margin, 122, width, 2);
-    y = 150;
-  }
-  function flush() {
-    ctx.fillStyle = "#eadfca";
-    ctx.fillRect(margin, 1640, width, 2);
-    text(`Generated ${mcqDate(new Date().toISOString())} (BD)`, margin, 1657, 15, false, "#78716c");
-    ctx.textAlign = "right";
-    text(`Page ${page + 1}`, canvas.width - margin, 1657, 15, false, "#78716c");
-    ctx.textAlign = "left";
-    if (page) pdf.addPage();
-    pdf.addImage(canvas.toDataURL("image/jpeg", 0.94), "JPEG", 0, 0, 210, 297);
-    page++;
-  }
-  start();
-  for (const entry of [{ text: title, heading: true }, ...lines]) {
-    const size = entry.heading ? 24 : 20;
-    ctx.font = `${entry.heading ? "bold " : ""}${size}px Arial, "Nirmala UI", sans-serif`;
-    let line = "";
-    const wrapped: string[] = [];
-    for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(entry.text)) {
-      if (segment === "\n" || (line && ctx.measureText(line + segment).width > width)) {
-        wrapped.push(line);
-        line = segment === "\n" ? "" : segment;
-      } else line += segment;
-    }
-    if (line || !wrapped.length) wrapped.push(line);
-    for (const part of wrapped) {
-      if (y + size + 12 > bottom) {
-        flush();
-        start();
-      }
-      text(part, margin, y, size, entry.heading, entry.muted ? "#78716c" : "#292524");
-      y += size + 9;
-    }
-    y += entry.heading ? 13 : 6;
-  }
-  flush();
-  pdf.save(filename);
-}
-
 function safeName(name: string) {
   return (
     name
@@ -151,7 +54,7 @@ function safeName(name: string) {
   );
 }
 
-async function renderPracticePdf(exam: McqExam, filename: string, answers: boolean) {
+export async function downloadMcqExamPdf(exam: McqExam, answers: boolean) {
   const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), marksheetLogo(), document.fonts.ready]);
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
   const canvas = document.createElement("canvas");
@@ -287,17 +190,7 @@ async function renderPracticePdf(exam: McqExam, filename: string, answers: boole
     y += 22;
   });
   flush();
-  pdf.save(filename);
-}
-
-export function downloadMcqExamPdf(exam: McqExam, answers: boolean) {
-  if (exam.kind !== "monthly")
-    return renderPracticePdf(exam, `${safeName(exam.title)}-${answers ? "answers" : "questions"}.pdf`, answers);
-  return renderPdf(
-    answers ? "Answer key" : "Question paper",
-    `${safeName(exam.title)}-${answers ? "answers" : "questions"}.pdf`,
-    examLines(exam, answers),
-  );
+  pdf.save(`${safeName(exam.title)}-${answers ? "answers" : "questions"}.pdf`);
 }
 
 export async function downloadMcqBatchPdf(batch: McqBatchSummary, exams: McqExam[], results: McqResult[]) {

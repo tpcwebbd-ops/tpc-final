@@ -652,9 +652,13 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.equal(saved, "Long quiz-answers.pdf");
       for (const answers of [false, true]) {
         drawn.length = 0;
-        await exports.downloadMcqExamPdf({ ...exam, kind: "workbook" }, answers);
-        assert.ok(drawn.includes("WORD BOOK"));
-        assert.ok(!drawn.includes("PRACTICE QUIZ"));
+        await exports.downloadMcqExamPdf(exam, answers);
+        const practice = drawn.slice();
+        for (const [kind, heading] of [["monthly", "MONTHLY TEST"], ["workbook", "WORD BOOK"]]) {
+          drawn.length = 0;
+          await exports.downloadMcqExamPdf({ ...exam, kind }, answers);
+          assert.deepEqual(drawn, practice.map((line) => (line === "PRACTICE QUIZ" ? heading : line)));
+        }
       }
       drawn.length = 0;
       await exports.downloadMcqExamPdf(

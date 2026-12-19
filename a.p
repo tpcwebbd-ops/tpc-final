@@ -46,3 +46,4 @@ Update full page '/dashboard/practice-quiz' with those tabs.
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
+Look at the path '/dashboard/quiz/practice-quiz' and inside the page please look at the download PDF design. Now look at another path '/dashboard/quiz/monthly-test' and '/dashboard/quiz/word-book' and please Update the PDF design both same as practice-quiz. 
