@@ -5,12 +5,20 @@
 */
 "use client";
 
-import { ArrowLeft, Download, Eye, Search, UsersRound } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { ArrowLeft, Download, Eye, Search, UsersRound, X } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { toast } from "@/components/ui/global-toast";
 import { LoadingState } from "@/components/ui/loading-state";
-import { MCQ_TYPES, mcqDate, mcqDuration, type McqNameSort, type McqStudentReport } from "@/lib/dashboard/mcq-exams";
+import {
+  MCQ_TYPES,
+  mcqDate,
+  mcqDuration,
+  isMcqExamKind,
+  type McqNameSort,
+  type McqStudentReport,
+  type McqStudentSummary,
+} from "@/lib/dashboard/mcq-exams";
 import { downloadMcqStudentReport, studentReportAverage } from "@/lib/dashboard/mcq-student-report";
 import {
   useGetMcqResultQuery,
@@ -22,19 +30,44 @@ import {
 import { McqError, McqPagination } from "./mcq-ui";
 import McqNameSortControl from "./McqNameSort";
 import McqResultView from "./McqResultView";
+import { useMcqTableColumns } from "./McqTableColumns";
+
+const pageSize = 25;
+const studentColumns = {
+  name: "Name",
+  mobile: "Mobile",
+  attempts: "Completed attempts",
+  batch: "Batch",
+  practice: MCQ_TYPES.practice.title,
+  monthly: MCQ_TYPES.monthly.title,
+  workbook: MCQ_TYPES.workbook.title,
+  actions: "Actions",
+};
+type StudentColumn = keyof typeof studentColumns;
 
 export default function McqStudents() {
+  const columns = useMcqTableColumns("students", studentColumns);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [student, setStudent] = useState("");
   const [sort, setSort] = useState<McqNameSort>("name-asc");
-  const students = useGetMcqStudentsQuery({ page, q: query || undefined, sort }, { skip: !!student, refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
+  const students = useGetMcqStudentsQuery(
+    { page, q: query || undefined, sort },
+    { skip: !!student, refetchOnMountOrArgChange: 60, refetchOnReconnect: true },
+  );
   const report = useGetMcqStudentReportQuery(student, { skip: !student });
   function submit(event: FormEvent) {
     event.preventDefault();
     setQuery(search.trim());
     setPage(1);
+  }
+  function clearSearch() {
+    setSearch("");
+    setQuery("");
+    setPage(1);
+    searchInput.current?.focus();
   }
   if (student)
     return (
@@ -62,29 +95,46 @@ export default function McqStudents() {
         </span>
       </div>
       <form onSubmit={submit} className="flex flex-wrap gap-2">
-        <label className="min-w-52 flex-1">
-          <span className="sr-only">Search by name or mobile</span>
+        <div className="relative min-w-52 flex-1">
           <input
-            className="input"
+            ref={searchInput}
+            aria-label="Search by name or mobile"
+            className="input pr-11"
             maxLength={120}
-            placeholder="Search by name or mobile number"
+            placeholder="Name or mobile number"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => (event.target.value ? setSearch(event.target.value) : clearSearch())}
           />
-        </label>
+          {search && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              className="absolute top-1/2 right-1 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-stone-500 hover:bg-amber-100 hover:text-stone-900 focus-visible:outline-amber-700"
+              onClick={clearSearch}
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
         <button className="secondary-button" type="submit">
           <Search className="h-4 w-4" /> Search
         </button>
       </form>
-      <div className="flex justify-end">
-        <McqNameSortControl
-          label="students"
-          value={sort}
-          onChange={(value) => {
-            setSort(value);
-            setPage(1);
-          }}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-stone-600">
+          Batch progress shows completed / total. Each assessment counts once per batch.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          {columns.controls}
+          <McqNameSortControl
+            label="students"
+            value={sort}
+            onChange={(value) => {
+              setSort(value);
+              setPage(1);
+            }}
+          />
+        </div>
       </div>
       {students.error && <McqError error={students.error} retry={() => void students.refetch()} />}
       {students.isFetching && !students.currentData && <LoadingState label="Loading students" overlay />}
@@ -94,48 +144,124 @@ export default function McqStudents() {
         </div>
       )}
       {!!students.currentData?.items.length && (
-        <div className="overflow-x-auto rounded-xm border border-[#eadfca]">
-          <table className="w-full text-left text-sm">
+        <div className="lg:overflow-x-auto lg:rounded-xm lg:border lg:border-[#eadfca]">
+          <table className="w-full text-left text-sm max-lg:block max-lg:space-y-3">
             <caption className="sr-only">Assessment participants</caption>
-            <thead className="bg-[#faf5ec] text-stone-600">
-              <tr>
-                {["Student", "Mobile", "Completed attempts", "Latest activity", ""].map((label, index) => (
-                  <th key={index} scope="col" className="whitespace-nowrap px-4 py-3 font-semibold">
-                    {label || <span className="sr-only">Actions</span>}
+            <thead className="bg-[#faf5ec] text-stone-600 max-lg:sr-only">
+              <tr className="[&>th]:p-3 [&>th]:font-semibold">
+                <th scope="col" className="sticky left-0 bg-[#faf5ec]">
+                  SL
+                </th>
+                {columns.visible.map((key) => (
+                  <th key={key} scope="col" className={isMcqExamKind(key) || key === "attempts" ? "text-center" : ""}>
+                    {key === "actions" ? <span className="sr-only">Actions</span> : studentColumns[key]}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {students.currentData.items.map((item) => (
-                <tr key={item.mobile} className="border-t border-[#eee5d7] hover:bg-amber-50/40">
-                  <td className="px-4 py-4 font-semibold text-stone-900">
-                    <span className="flex items-center gap-2">
-                      <UsersRound className="h-4 w-4 shrink-0 text-amber-700" />
-                      {item.name}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-4 text-stone-600">{item.mobile}</td>
-                  <td className="px-4 py-4 text-stone-600">{item.completedAttempts}</td>
-                  <td className="whitespace-nowrap px-4 py-4 text-stone-600">{mcqDate(item.lastActivity)}</td>
-                  <td className="px-4 py-4">
-                    <button
-                      className="secondary-button"
-                      aria-label={`View ${item.name}`}
-                      onClick={() => setStudent(item.mobile)}
-                      type="button"
-                    >
-                      <Eye className="h-4 w-4" /> View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {students.currentData.items.map((item, index) => (
+              <StudentRows
+                key={item.mobile}
+                columns={columns.visible}
+                serial={(page - 1) * pageSize + index + 1}
+                student={item}
+                onView={() => setStudent(item.mobile)}
+              />
+            ))}
           </table>
         </div>
       )}
-      <McqPagination page={page} pageSize={25} total={students.currentData?.total ?? 0} onChange={setPage} />
+      <McqPagination page={page} pageSize={pageSize} total={students.currentData?.total ?? 0} onChange={setPage} />
     </section>
+  );
+}
+
+function StudentRows({
+  student,
+  columns,
+  serial,
+  onView,
+}: {
+  student: McqStudentSummary;
+  columns: StudentColumn[];
+  serial: number;
+  onView: () => void;
+}) {
+  const showBatches = columns.some((key) => key === "batch" || isMcqExamKind(key));
+  const rows = showBatches && student.batches.length ? student.batches : [null];
+  const shared = {
+    name: (
+      <td key="name" rowSpan={rows.length} className="font-semibold text-stone-900 max-lg:flex-[1_1_70%] lg:p-3">
+        <span className="flex items-center gap-2 wrap-anywhere">
+          <UsersRound className="size-4 shrink-0 text-amber-700" />
+          {student.name}
+        </span>
+      </td>
+    ),
+    mobile: (
+      <td key="mobile" rowSpan={rows.length} className="whitespace-nowrap tabular-nums max-lg:flex-[1_1_70%] lg:p-3">
+        {student.mobile}
+      </td>
+    ),
+    attempts: (
+      <td key="attempts" rowSpan={rows.length} className="tabular-nums max-lg:flex-[1_1_70%] lg:p-3 lg:text-center">
+        <span className="lg:hidden">Completed attempts · </span>
+        {student.completedAttempts}
+      </td>
+    ),
+    actions: (
+      <td key="actions" rowSpan={rows.length} className="text-right lg:p-3">
+        <button className="secondary-button" aria-label={`View ${student.name}`} onClick={onView} type="button">
+          <Eye className="size-4" /> View
+        </button>
+      </td>
+    ),
+  };
+  return (
+    <tbody className="border-[#eadfca] text-stone-600 hover:bg-amber-50/40 max-lg:block max-lg:rounded-xm max-lg:border lg:border-t">
+      {rows.map((batch, index) => (
+        <tr
+          key={batch?.id ?? "none"}
+          className="border-[#eee5d7] not-first:border-t max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-y-2 max-lg:p-3"
+        >
+          {index === 0 && (
+            <th
+              scope="rowgroup"
+              rowSpan={rows.length}
+              className="bg-[#fffaf0] font-medium text-amber-900 tabular-nums max-lg:mr-2 max-lg:rounded-sm max-lg:px-2 max-lg:py-1 lg:sticky lg:left-0 lg:w-12 lg:p-3"
+            >
+              <span className="lg:hidden">#</span>
+              {serial}
+            </th>
+          )}
+          {columns.map((key) => {
+            if (key === "batch")
+              return (
+                <td
+                  key={key}
+                  className="basis-full wrap-anywhere font-medium text-stone-800 max-lg:bg-amber-50 max-lg:p-2 lg:p-3"
+                >
+                  {batch?.title ?? "No batch"}
+                </td>
+              );
+            if (!isMcqExamKind(key)) return index === 0 ? shared[key] : null;
+            const count = batch?.progress[key];
+            const complete = count && count.total > 0 && count.completed === count.total;
+            return (
+              <td
+                key={key}
+                className="flex flex-col justify-between gap-1 text-center tabular-nums max-lg:flex-[1_1_33%] lg:table-cell lg:p-3"
+              >
+                <span className="text-xs lg:hidden">{studentColumns[key]}</span>
+                <span className={complete ? "font-semibold text-emerald-700" : "font-medium"}>
+                  {count ? `${count.completed} / ${count.total}` : "—"}
+                </span>
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </tbody>
   );
 }
 

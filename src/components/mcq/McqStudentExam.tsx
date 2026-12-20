@@ -11,7 +11,14 @@
 import { Clock3, LoaderCircle } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { MCQ_TYPES, mcqDuration, mcqQuestionMarks, type McqActiveAttempt, type McqStudentState } from "@/lib/dashboard/mcq-exams";
+import {
+  MCQ_TYPES,
+  mcqDuration,
+  mcqQuestionMarks,
+  publicMcqTitle,
+  type McqActiveAttempt,
+  type McqStudentState,
+} from "@/lib/dashboard/mcq-exams";
 import { useGetPublicMcqQuery, useUpdatePublicMcqMutation } from "@/redux/features/dashboard/mcq-exams/mcqStudentApi";
 
 import { mcqApiError } from "./mcq-ui";
@@ -45,6 +52,11 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
     return () => window.removeEventListener("mcq-download-progress", progress);
   }, []);
   const exam = query.data;
+  const category = MCQ_TYPES[exam?.kind ?? "practice"].title;
+  const heading = exam && publicMcqTitle(exam.kind, exam.title);
+  const categoryLabel = heading !== category && (
+    <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">{category}</p>
+  );
   const current = state === undefined ? exam?.state : state;
   const result = current?.status === "submitted" ? current.result : null;
   return (
@@ -78,8 +90,8 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
             {!current || registerAgain ? (
               <>
                 <header>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">{MCQ_TYPES[exam.kind ?? "practice"].title}</p>
-                  <h1 className="mt-2 break-words text-2xl font-semibold">{exam.title}</h1>
+                  {categoryLabel}
+                  <h1 className="mt-2 break-words text-2xl font-semibold">{heading}</h1>
                   <p className="mt-1 text-sm font-semibold text-stone-700">
                     {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}
                   </p>
@@ -108,8 +120,8 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
             ) : current.status === "in-progress" ? (
               <>
                 <header>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">{MCQ_TYPES[exam.kind ?? "practice"].title}</p>
-                  <h1 className="mt-1 break-words text-xl font-semibold">{exam.title}</h1>
+                  {categoryLabel}
+                  <h1 className="mt-1 break-words text-xl font-semibold">{heading}</h1>
                   <p className="mt-1 text-sm font-semibold text-stone-700">
                     {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}
                   </p>
@@ -122,7 +134,9 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
                 <p className="text-sm font-semibold text-stone-700">
                   {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}
                 </p>
-                <McqResultView result={current.result} />
+                <McqResultView
+                  result={{ ...current.result, examTitle: publicMcqTitle(exam.kind, current.result.examTitle) }}
+                />
                 {exam.status === "running" && current.result.attemptNumber < exam.maxAttempts && (
                   <button className="secondary-button" onClick={() => setRegisterAgain(true)} type="button">
                     Take another attempt

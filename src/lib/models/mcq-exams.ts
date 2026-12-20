@@ -81,6 +81,7 @@ export function ensureMcqIndexes() {
       mcqAttemptsCollection().createIndex({ examId: 1, status: 1, submittedAt: -1 }),
       mcqAttemptsCollection().createIndex({ status: 1, submittedAt: -1 }),
       mcqAttemptsCollection().createIndex({ batchId: 1, status: 1, submittedAt: -1 }),
+      mcqAttemptsCollection().createIndex({ mobile: 1, batchId: 1 }),
       mcqAttemptsCollection().createIndex({ examId: 1, tokenHash: 1, startedAt: -1 }),
     ]);
   })().catch((error) => {

@@ -83,8 +83,14 @@ async function check() {
       assert.doesNotMatch(JSON.stringify(tags), /private-marker|correctOptionIndex|studentName|tokenHash|localhost/i);
       assert.match(head, /rel="icon" href="\/Logo.png"/);
       assert.match(head, /rel="icon" href="\/favicon.ico/);
+      const quiz = path.match(/^\/(?:q\/B\d+|p)\/(PQ|MT|WQ)\d+$/);
+      if (quiz) {
+        const expected = { PQ: "Practice Quiz", MT: "Monthly Test", WQ: "Word Book" }[quiz[1]];
+        assert.equal(tags["og:title"], expected);
+        assert.equal(tags["twitter:title"], expected);
+        assert.ok(head.includes(`<title>${expected}</title>`));
+      }
       if (path.startsWith("/q/")) {
-        assert.equal(tags["og:title"], `Practice Quiz ${path.split("PQ")[1]}`);
         assert.ok(tags["og:description"].includes(`Batch ${path.split("/")[2].slice(1)}`));
       }
       if (/^\/(q|result|p)\//.test(path)) assert.match(head, /name="robots" content="noindex, nofollow"/);

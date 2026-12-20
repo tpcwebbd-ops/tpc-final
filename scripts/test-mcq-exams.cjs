@@ -439,6 +439,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.equal(directory.items.length, 25);
       assert.equal(next.items.length, 2);
       assert.equal(directory.items[0].completedAttempts, 0);
+      assert.deepEqual(directory.items[0].batches, []);
       const report = await service.getMcqStudentReport("01622222222");
       assert.equal(report.results.length, 56);
       assert.ok(report.results.every((item) => item.mobile === "01622222222" && item.kind === "monthly"));
@@ -446,6 +447,65 @@ async function finish(exam, token, registration = register(), batchCode) {
       await assert.rejects(() => service.getMcqStudentReport("01699999999"), { status: 404 });
     } finally {
       attempts.rows = snapshot;
+    }
+  });
+  await check("student directory counts distinct completions against each batch's current assessments", async () => {
+    const saved = [attempts.rows, batches.rows, exams.rows];
+    try {
+      batches.rows = ["B", "A"].map((id) => ({ _id: id, id, title: "Batch " + id }));
+      exams.rows = [
+        { id: "shared", batchIds: ["A", "B"] },
+        { id: "legacy", batchId: "A" },
+        { id: "test", batchId: "A", kind: "monthly", status: "closed" },
+        { id: "book", batchIds: ["A", "B"], kind: "workbook" },
+        { id: "draft", batchId: "A", status: "draft" },
+        { id: "removed", batchId: "A", deleting: true },
+      ].map((exam) => ({ _id: exam.id, ...exam }));
+      const mobile = "01710000000";
+      const attempt = (batchId, examId) => ({
+        _id: randomUUID(),
+        mobile,
+        studentName: "Student",
+        batchId,
+        examId,
+        startedAt: new Date().toISOString(),
+        status: "submitted",
+        submittedAt: new Date().toISOString(),
+      });
+      attempts.rows = [
+        attempt("A", "shared"),
+        attempt("A", "shared"),
+        attempt("A", "test"),
+        attempt("B", "book"),
+        attempt(null, "legacy"),
+        attempt("A", "unassigned"),
+        { ...attempt("B", "shared"), status: "in-progress", submittedAt: null },
+        { ...attempt("A", "legacy"), mobile: "01710000001" },
+        { ...attempt("A", "book"), mobile: "01710000002", status: "in-progress", submittedAt: null },
+      ];
+      const directory = await service.listMcqStudents(1);
+      const student = directory.items.find((item) => item.mobile === mobile);
+      assert.equal(directory.total, 3);
+      assert.equal(student.completedAttempts, 6);
+      assert.deepEqual(
+        student.batches.map((batch) => batch.title),
+        ["Batch A", "Batch B"],
+      );
+      assert.deepEqual(student.batches[0].progress, {
+        practice: { completed: 1, total: 2 },
+        monthly: { completed: 1, total: 1 },
+        workbook: { completed: 0, total: 1 },
+      });
+      assert.deepEqual(student.batches[1].progress, {
+        practice: { completed: 0, total: 1 },
+        monthly: { completed: 0, total: 0 },
+        workbook: { completed: 1, total: 1 },
+      });
+      const pending = (await service.listMcqStudents(1, "01710000002")).items[0];
+      assert.equal(pending.batches.length, 1);
+      assert.deepEqual(pending.batches[0].progress.workbook, { completed: 0, total: 1 });
+    } finally {
+      [attempts.rows, batches.rows, exams.rows] = saved;
     }
   });
   await check("public student batches use participation and preserve batch context for assigned quizzes", async () => {
@@ -1487,6 +1547,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       },
       "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
       "./McqNameSort": { default: () => null },
+      "./McqTableColumns": load("src/components/mcq/McqTableColumns.tsx"),
       "./McqAssessmentPicker": {},
       "./McqDownload": {},
       "./McqMoveDialog": {},
@@ -1516,6 +1577,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     const result = await finish(exam, "results-view");
     let query;
     const Results = load("src/components/mcq/McqResults.tsx", {
+      "./McqTableColumns": load("src/components/mcq/McqTableColumns.tsx"),
       "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
       "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
       "@/components/ui/global-toast": { toast: {} },
@@ -1543,6 +1605,9 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.ok(html.includes(`value="${exam.id}">${exam.title}`));
     assert.ok(html.includes("Student or mobile"));
     assert.ok(html.includes("Completed (BD)"));
+    assert.match(html, /<thead[^>]*><tr><th[^>]*>SL<\/th>/);
+    assert.match(html, /<th scope="row"[^>]*>1<\/th>/);
+    assert.ok(html.includes("Move Mobile left"));
     assert.ok(html.includes(`View result for ${result.studentName}`));
     assert.ok(html.includes(`Delete result for ${result.studentName}`));
     const restricted = renderToStaticMarkup(React.createElement(Results, { initialBatch: batch.id, canDelete: false }));
@@ -2040,12 +2105,79 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal((await service.mcqExamResults(exam.id, 1, { batchId: two.id })).items[0].batchTitle, two.title);
     await assert.rejects(() => service.startMcqExam(exam.slug, "another", register(), code(one)), { status: 404 });
   });
+  await check("Word Book links show one correct heading at registration, during the quiz and on results", async () => {
+    const exam = { ...input(1), kind: "workbook", title: "# Work Book Quiz", status: "running", questionCount: 1 };
+    const studentExam = load("src/components/mcq/McqStudentExam.tsx", {
+      "@/redux/features/dashboard/mcq-exams/mcqStudentApi": {
+        useGetPublicMcqQuery: () => ({ data: exam }),
+        useUpdatePublicMcqMutation: () => [null, {}],
+      },
+      "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+      "./McqResultView": load("src/components/mcq/McqResultView.tsx", {
+        "@/components/ui/global-toast": {},
+        "@/lib/dashboard/mcq-marksheet": {},
+      }),
+    });
+    const imports = {
+      "next/navigation": { notFound: () => assert.fail("Unexpected 404") },
+      "@/lib/dashboard/mcq-short-link": load("src/lib/dashboard/mcq-short-link.ts"),
+      "@/components/mcq/McqStudentExam": studentExam,
+      "@/lib/pages/mcq-metadata": previews,
+      "@/lib/services/mcq-exams": {
+        mcqBatchLinkDetails: async () => ({ ...exam, slug: "a".repeat(32), number: 2 }),
+        mcqShareDetails: async () => ({ ...exam, slug: "a".repeat(32), number: 2 }),
+      },
+    };
+    const now = new Date().toISOString();
+    for (const [file, params] of [
+      ["src/app/q/[code]/[quiz]/page.tsx", { code: "B2", quiz: "WQ2" }],
+      ["src/app/p/[code]/page.tsx", { code: "WQ2" }],
+      ["src/app/mcq/[slug]/page.tsx", { slug: "a".repeat(32) }],
+    ]) {
+      const route = load(file, imports);
+      const props = { params: Promise.resolve(params), searchParams: Promise.resolve({}) };
+      const meta = await route.generateMetadata(props);
+      assert.equal(meta.title, "Word Book");
+      assert.doesNotMatch(JSON.stringify(meta), /Work Book|Word Book Quiz/i);
+      for (const state of [
+        null,
+        { status: "in-progress", attempt: { ...exam, id: "a", savedAnswers: [], startedAt: now, questionStartedAt: now } },
+        { status: "submitted", result: { examTitle: "Work Book Quiz 2", submittedAt: now, totalTimeMs: 1000 } },
+      ]) {
+        exam.state = state;
+        const html = renderToStaticMarkup(await route.default(props));
+        assert.equal((html.match(/>Word Book<\/h[12]>/g) ?? []).length, 1);
+        assert.doesNotMatch(html, /Work Book|Word Book Quiz/i);
+      }
+    }
+    assert.equal(rules.publicMcqTitle("monthly", "Monthly Test 2"), "Monthly Test 2");
+    assert.equal(rules.publicMcqTitle("practice", "Practice Quiz 2"), "Practice Quiz 2");
+  });
+  await check("quiz page and share titles contain only the category, with or without a quiz number", async () => {
+    for (const [kind, prefix, expected] of [
+      ["practice", "PQ", "Practice Quiz"],
+      ["monthly", "MT", "Monthly Test"],
+      ["workbook", "WQ", "Word Book"],
+    ]) {
+      for (const [path, number, batch] of [
+        [`/p/${prefix}12`, 12],
+        [`/q/B2/${prefix}7`, 7, "002"],
+        ["/mcq/" + "a".repeat(32)],
+        ["/mcq/" + "b".repeat(32) + "?batch=001", undefined, "001"],
+      ]) {
+        const meta = previews.mcqMetadata(path, { kind, number, title: "Chapter 17" }, batch);
+        assert.equal(meta.title, expected);
+        assert.equal(meta.openGraph.title, expected);
+        assert.equal(meta.twitter.title, expected);
+      }
+    }
+  });
   await check("public preview cards use the batch, assessment kind and canonical origin", async () => {
     for (const [code, expected] of [["001", "tpc-kids-batch-1.jpg"], ["002", "tpc-kids-batch-2.jpg"], ["00A", "practice-quiz.png"]]) {
       const batch = parseInt(code, 36);
       const path = `/q/B${batch}/PQ4`;
       const meta = previews.mcqMetadata(path, { kind: "practice", number: 4, title: "Class 4" }, code);
-      assert.equal(meta.openGraph.title, "Practice Quiz 4");
+      assert.equal(meta.openGraph.title, "Practice Quiz");
       assert.ok(meta.openGraph.description.includes(`Batch ${batch} · Class 4`));
       assert.equal(meta.openGraph.images[0].url, `https://www.tpc-eng.com/og-images/${expected}`);
       assert.equal(meta.openGraph.url, `https://www.tpc-eng.com${path}`);
@@ -2055,7 +2187,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.equal(meta.robots.index, false);
     }
     const monthly = previews.mcqMetadata("/p/MT12", { kind: "monthly", number: 12 });
-    assert.equal(monthly.title, "Monthly Test 12");
+    assert.equal(monthly.title, "Monthly Test");
     assert.match(monthly.openGraph.images[0].url, /monthly-test\.png$/);
     assert.equal(social.pageCard("/kids-spoken-english/class-materials"), "materials");
     assert.equal(social.pageCard("/ielts-preparation"), "ielts");
@@ -2091,9 +2223,9 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal(page.props.slug, exam.slug);
     assert.equal(page.props.batchCode, batchCode);
     const preview = await batchMeta({ params: Promise.resolve({ code: b, quiz: batchQuiz }) });
-    assert.equal(preview.title, `Practice Quiz ${batchQuizNumber}`);
+    assert.equal(preview.title, "Practice Quiz");
     assert.ok(preview.description.includes(exam.title));
-    assert.equal((await standaloneMeta({ params: Promise.resolve({ code: q }) })).title, `Practice Quiz ${parseInt(quizCode, 36)}`);
+    assert.equal((await standaloneMeta({ params: Promise.resolve({ code: q }) })).title, "Practice Quiz");
     const direct = await slugMeta({
       params: Promise.resolve({ slug: exam.slug }),
       searchParams: Promise.resolve({ batch: batchCode, mobile: "private", token: "secret" }),
@@ -2222,7 +2354,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     const params = Promise.resolve({ code: "WQ" + number });
     assert.equal((await standalone.default({ params })).props.slug, workbook.slug);
     const meta = await standalone.generateMetadata({ params });
-    assert.equal(meta.title, "Word Book " + number);
+    assert.equal(meta.title, "Word Book");
     assert.match(meta.openGraph.images[0].url, /word-book\.png$/);
     await assert.rejects(() => standalone.default({ params: Promise.resolve({ code: "PQ" + number }) }), /not found/);
     const page = await grouped.default({ params: Promise.resolve({ code: "B" + parseInt(code, 36), quiz: "WQ1" }) });

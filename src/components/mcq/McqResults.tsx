@@ -31,6 +31,20 @@ import {
 import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
 import McqNameSortControl from "./McqNameSort";
 import McqResultView from "./McqResultView";
+import { useMcqTableColumns } from "./McqTableColumns";
+
+const pageSize = 50;
+const resultColumns = {
+  student: "Student",
+  mobile: "Mobile",
+  batch: "Batch",
+  assessment: "Assessment",
+  attempt: "Attempt",
+  marks: "Marks",
+  duration: "Total time",
+  completed: "Completed (BD)",
+  actions: "Actions",
+};
 
 type Filters = { batchId: string; id: string; q: string; from: string; to: string };
 
@@ -43,6 +57,7 @@ export default function McqResults({
   initialBatch: string;
   initialQuiz?: string;
 }) {
+  const columns = useMcqTableColumns("results", resultColumns);
   const initial = { batchId: initialBatch, id: initialQuiz, q: "", from: "", to: "" };
   const [filters, setFilters] = useState<Filters>(initial);
   const [applied, setApplied] = useState<Filters>(initial);
@@ -109,6 +124,7 @@ export default function McqResults({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-stone-900">Student results</h2>
         <div className="flex flex-wrap items-center gap-3">
+          {columns.controls}
           <McqNameSortControl
             label="results by student name"
             value={sort}
@@ -165,12 +181,11 @@ export default function McqResults({
             value={filters.id}
           >
             <option value="">All assessments</option>
-            {quizzes.currentData
-              ?.map((quiz) => (
-                <option key={quiz.id} value={quiz.id}>
-                  {quiz.title} · {MCQ_TYPES[quiz.kind ?? "practice"].label}
-                </option>
-              ))}
+            {quizzes.currentData?.map((quiz) => (
+              <option key={quiz.id} value={quiz.id}>
+                {quiz.title} · {MCQ_TYPES[quiz.kind ?? "practice"].label}
+              </option>
+            ))}
           </select>
         </label>
         <label className="text-sm text-stone-600">
@@ -234,72 +249,106 @@ export default function McqResults({
             <caption className="sr-only">Student examination results</caption>
             <thead className="bg-[#fffaf0] text-stone-600">
               <tr>
-                {[
-                  "Student",
-                  "Mobile",
-                  "Batch",
-                  "Assessment",
-                  "Attempt",
-                  "Marks",
-                  "Total time",
-                  "Completed (BD)",
-                  "Actions",
-                ].map((heading) => (
-                  <th className="whitespace-nowrap px-3 py-3 font-medium" key={heading} scope="col">
-                    {heading}
+                <th className="sticky left-0 bg-[#fffaf0] p-3 font-medium" scope="col">
+                  SL
+                </th>
+                {columns.visible.map((key) => (
+                  <th className="whitespace-nowrap px-3 py-3 font-medium" key={key} scope="col">
+                    {resultColumns[key]}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {results.currentData.items.map((item) => (
-                <tr className="border-t border-[#eadfca] hover:bg-amber-50/50" key={item.id}>
-                  <td className="max-w-60 break-words px-3 py-3 font-medium">{item.studentName}</td>
-                  <td className="px-3 py-3">{item.mobile}</td>
-                  <td className="max-w-60 break-words px-3 py-3">{item.batchTitle ?? "Batch not recorded"}</td>
-                  <td className="max-w-60 break-words px-3 py-3">
-                    {item.examTitle}
-                    {item.kind && <span className="block text-xs text-stone-500">{MCQ_TYPES[item.kind].label}</span>}
-                  </td>
-                  <td className="px-3 py-3">{item.attemptNumber}</td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    {item.score} / {item.totalMarks}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">{mcqDuration(item.totalTimeMs)}</td>
-                  <td className="whitespace-nowrap px-3 py-3">{mcqDate(item.submittedAt)}</td>
-                  <td className="px-3 py-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        aria-label={`View result for ${item.studentName}, attempt ${item.attemptNumber}`}
-                        className="secondary-button"
-                        onClick={() => setSelected({ id: item.id, examId: item.examId })}
-                        type="button"
-                      >
-                        View
-                      </button>
-                      {canDelete && (
+              {results.currentData.items.map((item, index) => {
+                const cells = {
+                  student: (
+                    <td key="student" className="max-w-60 break-words px-3 py-3 font-medium">
+                      {item.studentName}
+                    </td>
+                  ),
+                  mobile: (
+                    <td key="mobile" className="px-3 py-3">
+                      {item.mobile}
+                    </td>
+                  ),
+                  batch: (
+                    <td key="batch" className="max-w-60 break-words px-3 py-3">
+                      {item.batchTitle ?? "Batch not recorded"}
+                    </td>
+                  ),
+                  assessment: (
+                    <td key="assessment" className="max-w-60 break-words px-3 py-3">
+                      {item.examTitle}
+                      {item.kind && <span className="block text-xs text-stone-500">{MCQ_TYPES[item.kind].label}</span>}
+                    </td>
+                  ),
+                  attempt: (
+                    <td key="attempt" className="px-3 py-3">
+                      {item.attemptNumber}
+                    </td>
+                  ),
+                  marks: (
+                    <td key="marks" className="whitespace-nowrap px-3 py-3">
+                      {item.score} / {item.totalMarks}
+                    </td>
+                  ),
+                  duration: (
+                    <td key="duration" className="whitespace-nowrap px-3 py-3">
+                      {mcqDuration(item.totalTimeMs)}
+                    </td>
+                  ),
+                  completed: (
+                    <td key="completed" className="whitespace-nowrap px-3 py-3">
+                      {mcqDate(item.submittedAt)}
+                    </td>
+                  ),
+                  actions: (
+                    <td key="actions" className="px-3 py-3">
+                      <div className="flex items-center gap-2">
                         <button
-                          aria-label={`Delete result for ${item.studentName}, attempt ${item.attemptNumber}`}
-                          className="secondary-button border-red-200 text-red-700 hover:bg-red-50"
-                          disabled={removeState.isLoading}
-                          onClick={() => void destroy(item)}
+                          aria-label={`View result for ${item.studentName}, attempt ${item.attemptNumber}`}
+                          className="secondary-button"
+                          onClick={() => setSelected({ id: item.id, examId: item.examId })}
                           type="button"
                         >
-                          <Trash2 className="h-4 w-4" />{" "}
-                          {removeState.isLoading && removeState.originalArgs?.attemptId === item.id
-                            ? "Deleting..."
-                            : "Delete"}
+                          View
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {canDelete && (
+                          <button
+                            aria-label={`Delete result for ${item.studentName}, attempt ${item.attemptNumber}`}
+                            className="secondary-button border-red-200 text-red-700 hover:bg-red-50"
+                            disabled={removeState.isLoading}
+                            onClick={() => void destroy(item)}
+                            type="button"
+                          >
+                            <Trash2 className="h-4 w-4" />{" "}
+                            {removeState.isLoading && removeState.originalArgs?.attemptId === item.id
+                              ? "Deleting..."
+                              : "Delete"}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  ),
+                };
+                return (
+                  <tr className="border-t border-[#eadfca] hover:bg-amber-50/50" key={item.id}>
+                    <th
+                      scope="row"
+                      className="sticky left-0 w-12 bg-[#fffaf0] p-3 font-medium tabular-nums text-amber-900"
+                    >
+                      {(page - 1) * pageSize + index + 1}
+                    </th>
+                    {columns.visible.map((key) => cells[key])}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
-      <McqPagination onChange={setPage} page={page} pageSize={50} total={results.currentData?.total ?? 0} />
+      <McqPagination onChange={setPage} page={page} pageSize={pageSize} total={results.currentData?.total ?? 0} />
     </section>
   );
 }

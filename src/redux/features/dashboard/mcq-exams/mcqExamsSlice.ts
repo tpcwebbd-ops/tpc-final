@@ -395,7 +395,7 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
     }),
     getMcqStudents: build.query<McqStudentsPage, { page: number; q?: string; sort?: McqNameSort }>({
       query: (params) => ({ url: "practice-quiz/v1", params: { ...params, students: "true" } }),
-      providesTags: [tag("STUDENTS")],
+      providesTags: [tag("STUDENTS"), tag("BATCHES")],
       keepUnusedDataFor: 600,
     }),
     getMcqStudentReport: build.query<McqStudentReport, string>({

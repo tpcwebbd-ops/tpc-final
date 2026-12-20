@@ -40,6 +40,7 @@ import {
   type McqQuizOption,
   type McqResult,
   type McqResultFilters,
+  type McqStudentBatchProgress,
   type McqStudentState,
   type McqStudentsPage,
   type McqStudentReport,
@@ -1305,6 +1306,68 @@ function resultDate(value: string | undefined, end: boolean) {
   return new Date(midnightUtc - 6 * 60 * 60 * 1000 + (end ? 24 * 60 * 60 * 1000 : 0)).toISOString();
 }
 
+function studentBatchExamFilter(batchIds: string[]): Filter<McqExamDocument> {
+  return {
+    deleting: { $ne: true },
+    status: { $ne: "draft" },
+    $or: [{ batchIds: { $in: batchIds } }, { batchId: { $in: batchIds } }],
+  };
+}
+
+/** Load only the current page's batch participation. A retry never adds another completed quiz. */
+async function studentBatchProgress(mobiles: string[]) {
+  const byMobile = new Map<string, McqStudentBatchProgress[]>();
+  if (!mobiles.length) return byMobile;
+  const attempts = await mcqAttemptsCollection()
+    .find(
+      { mobile: { $in: mobiles }, batchId: { $ne: null } },
+      { projection: { _id: 0, mobile: 1, batchId: 1, examId: 1, status: 1, submittedAt: 1 } },
+    )
+    .toArray();
+  const participants = new Map<string, Map<string, Set<string>>>();
+  for (const attempt of attempts) {
+    if (!attempt.batchId) continue;
+    const students = participants.get(attempt.batchId) ?? new Map<string, Set<string>>();
+    const completed = students.get(attempt.mobile) ?? new Set<string>();
+    if (attempt.status === "submitted" && attempt.submittedAt) completed.add(attempt.examId);
+    students.set(attempt.mobile, completed);
+    participants.set(attempt.batchId, students);
+  }
+  const ids = [...participants.keys()];
+  if (!ids.length) return byMobile;
+  const [batches, exams] = await Promise.all([
+    mcqBatchesCollection()
+      .find({ _id: { $in: ids } }, { projection: { id: 1, title: 1 } })
+      .collation(nameCollation)
+      .sort({ title: 1, _id: 1 })
+      .toArray(),
+    mcqExamsCollection()
+      .find(studentBatchExamFilter(ids), {
+        projection: { id: 1, kind: 1, batchIds: 1, batchId: 1 },
+      })
+      .toArray(),
+  ]);
+  for (const batch of batches) {
+    const assigned = exams.filter((exam) => (exam.batchIds ?? [exam.batchId]).includes(batch.id));
+    for (const [mobile, completed] of participants.get(batch.id) ?? []) {
+      const progress = {
+        practice: { completed: 0, total: 0 },
+        monthly: { completed: 0, total: 0 },
+        workbook: { completed: 0, total: 0 },
+      };
+      for (const exam of assigned) {
+        const count = progress[exam.kind ?? "practice"];
+        count.total++;
+        if (completed.has(exam.id)) count.completed++;
+      }
+      const rows = byMobile.get(mobile) ?? [];
+      rows.push({ id: batch.id, title: batch.title, progress });
+      byMobile.set(mobile, rows);
+    }
+  }
+  return byMobile;
+}
+
 /** Quiz participants are identified by the normalized mobile saved with each attempt. */
 export async function listMcqStudents(page: number, search?: string, sort?: McqNameSort): Promise<McqStudentsPage> {
   const q = searchPattern(search);
@@ -1330,8 +1393,10 @@ export async function listMcqStudents(page: number, search?: string, sort?: McqN
       count: { total: number }[];
     }>(pipeline, sort && sort !== "recent" ? { collation: nameCollation } : undefined)
     .toArray();
+  const items = result?.items ?? [];
+  const progress = await studentBatchProgress(items.map((item) => item._id));
   return {
-    items: (result?.items ?? []).map(({ _id, ...student }) => ({ mobile: _id, ...student })),
+    items: items.map(({ _id, ...student }) => ({ mobile: _id, ...student, batches: progress.get(_id) ?? [] })),
     total: result?.count[0]?.total ?? 0,
     page,
   };
@@ -1371,11 +1436,7 @@ export async function getMcqStudentBatches(mobile: string): Promise<McqPublicStu
   if (!batchIds.length) return [];
   const batches = await mcqBatchesCollection().find({ _id: { $in: batchIds } }).toArray();
   const coded = await Promise.all(batches.map((batch) => ensureShortCode(batch, "batch")));
-  const exams = await mcqExamsCollection().find({
-    deleting: { $ne: true },
-    status: { $ne: "draft" },
-    $or: [{ batchIds: { $in: batchIds } }, { batchId: { $in: batchIds } }],
-  }).toArray();
+  const exams = await mcqExamsCollection().find(studentBatchExamFilter(batchIds)).toArray();
   const completed = new Set(attempts.filter((attempt) => attempt.batchId && attempt.status === "submitted" && attempt.submittedAt)
     .map((attempt) => JSON.stringify([attempt.batchId, attempt.examId])));
   const started = new Set(attempts.filter((attempt) => attempt.batchId && attempt.status === "in-progress")
