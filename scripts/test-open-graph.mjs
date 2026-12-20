@@ -42,6 +42,7 @@ async function check() {
     ["/about-us", "default.png"],
     ["/result/student", "quiz-result.png"],
     ["/p/PQ1", "practice-quiz.png"],
+    ["/p/B1/PQ1", "tpc-kids-batch-1.jpg"],
     ...[1, 4, 7, 8].map((n) => [`/q/B1/PQ${n}`, "tpc-kids-batch-1.jpg"]),
     ["/q/B2/PQ1", "tpc-kids-batch-2.jpg"],
   ];
@@ -83,17 +84,13 @@ async function check() {
       assert.doesNotMatch(JSON.stringify(tags), /private-marker|correctOptionIndex|studentName|tokenHash|localhost/i);
       assert.match(head, /rel="icon" href="\/Logo.png"/);
       assert.match(head, /rel="icon" href="\/favicon.ico/);
-      const quiz = path.match(/^\/(?:q\/B\d+|p)\/(PQ|MT|WQ)\d+$/);
-      if (quiz) {
-        const expected = { PQ: "Practice Quiz", MT: "Monthly Test", WQ: "Word Book" }[quiz[1]];
-        assert.equal(tags["og:title"], expected);
-        assert.equal(tags["twitter:title"], expected);
-        assert.ok(head.includes(`<title>${expected}</title>`));
+      if (/^\/[qmp]\//.test(path)) {
+        assert.ok(head.includes(`<title>${tags["og:title"]}</title>`));
       }
-      if (path.startsWith("/q/")) {
+      if (/^\/[qpm]\/B\d+\//.test(path)) {
         assert.ok(tags["og:description"].includes(`Batch ${path.split("/")[2].slice(1)}`));
       }
-      if (/^\/(q|result|p)\//.test(path)) assert.match(head, /name="robots" content="noindex, nofollow"/);
+      if (/^\/(q|result|p|m)\//.test(path)) assert.match(head, /name="robots" content="noindex, nofollow"/);
       console.log("PASS", path, bot, tags["og:title"], tags["og:description"]);
     }
   }

@@ -2105,8 +2105,8 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal((await service.mcqExamResults(exam.id, 1, { batchId: two.id })).items[0].batchTitle, two.title);
     await assert.rejects(() => service.startMcqExam(exam.slug, "another", register(), code(one)), { status: 404 });
   });
-  await check("Word Book links show one correct heading at registration, during the quiz and on results", async () => {
-    const exam = { ...input(1), kind: "workbook", title: "# Work Book Quiz", status: "running", questionCount: 1 };
+  await check("public links display the saved quiz name at registration, during the quiz and on results", async () => {
+    const exam = { ...input(1), kind: "workbook", title: "Vocabulary Review", status: "running", questionCount: 1 };
     const studentExam = load("src/components/mcq/McqStudentExam.tsx", {
       "@/redux/features/dashboard/mcq-exams/mcqStudentApi": {
         useGetPublicMcqQuery: () => ({ data: exam }),
@@ -2124,21 +2124,32 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/components/mcq/McqStudentExam": studentExam,
       "@/lib/pages/mcq-metadata": previews,
       "@/lib/services/mcq-exams": {
-        mcqBatchLinkDetails: async () => ({ ...exam, slug: "a".repeat(32), number: 2 }),
+        mcqBatchLinkDetails: async (batch, kind) => {
+          assert.equal(batch, "002");
+          assert.equal(kind, exam.kind);
+          return { ...exam, slug: "a".repeat(32) };
+        },
         mcqShareDetails: async () => ({ ...exam, slug: "a".repeat(32), number: 2 }),
       },
     };
+    imports["@/lib/pages/mcq-batch-page"] = load("src/lib/pages/mcq-batch-page.tsx", imports);
     const now = new Date().toISOString();
-    for (const [file, params] of [
-      ["src/app/q/[code]/[quiz]/page.tsx", { code: "B2", quiz: "WQ2" }],
-      ["src/app/p/[code]/page.tsx", { code: "WQ2" }],
-      ["src/app/mcq/[slug]/page.tsx", { slug: "a".repeat(32) }],
+    for (const [file, params, kind] of [
+      ["src/app/q/[code]/[quiz]/page.tsx", { code: "B2", quiz: "WQ2" }, "workbook"],
+      ["src/app/p/[code]/[quiz]/page.tsx", { code: "B2", quiz: "PQ1" }, "practice"],
+      ["src/app/m/[code]/[quiz]/page.tsx", { code: "B2", quiz: "MQ2" }, "monthly"],
+      ["src/app/q/[code]/[quiz]/page.tsx", { code: "B2", quiz: "MT7" }, "monthly"],
+      ["src/app/p/[code]/page.tsx", { code: "WQ2" }, "workbook"],
+      ["src/app/mcq/[slug]/page.tsx", { slug: "a".repeat(32) }, "workbook"],
     ]) {
+      exam.kind = kind;
       const route = load(file, imports);
       const props = { params: Promise.resolve(params), searchParams: Promise.resolve({}) };
       const meta = await route.generateMetadata(props);
-      assert.equal(meta.title, "Word Book");
-      assert.doesNotMatch(JSON.stringify(meta), /Work Book|Word Book Quiz/i);
+      assert.equal(meta.title, exam.title);
+      assert.equal(meta.openGraph.title, exam.title);
+      assert.equal(meta.twitter.title, exam.title);
+      if (params.quiz) assert.equal(new URL(meta.openGraph.url).pathname, `/${file.split("/")[2]}/B2/${params.quiz}`);
       for (const state of [
         null,
         { status: "in-progress", attempt: { ...exam, id: "a", savedAnswers: [], startedAt: now, questionStartedAt: now } },
@@ -2146,15 +2157,13 @@ async function finish(exam, token, registration = register(), batchCode) {
       ]) {
         exam.state = state;
         const html = renderToStaticMarkup(await route.default(props));
-        assert.equal((html.match(/>Word Book<\/h[12]>/g) ?? []).length, 1);
-        assert.doesNotMatch(html, /Work Book|Word Book Quiz/i);
+        assert.equal((html.match(/>Vocabulary Review<\/h[12]>/g) ?? []).length, 1);
+        assert.doesNotMatch(html, /Work Book Quiz|Word Book Quiz \d+|Practice Quiz \d+|Monthly Test \d+/i);
       }
     }
-    assert.equal(rules.publicMcqTitle("monthly", "Monthly Test 2"), "Monthly Test 2");
-    assert.equal(rules.publicMcqTitle("practice", "Practice Quiz 2"), "Practice Quiz 2");
   });
-  await check("quiz page and share titles contain only the category, with or without a quiz number", async () => {
-    for (const [kind, prefix, expected] of [
+  await check("share titles use the saved name and only fall back to the category when unnamed", async () => {
+    for (const [kind, prefix, fallback] of [
       ["practice", "PQ", "Practice Quiz"],
       ["monthly", "MT", "Monthly Test"],
       ["workbook", "WQ", "Word Book"],
@@ -2166,9 +2175,10 @@ async function finish(exam, token, registration = register(), batchCode) {
         ["/mcq/" + "b".repeat(32) + "?batch=001", undefined, "001"],
       ]) {
         const meta = previews.mcqMetadata(path, { kind, number, title: "Chapter 17" }, batch);
-        assert.equal(meta.title, expected);
-        assert.equal(meta.openGraph.title, expected);
-        assert.equal(meta.twitter.title, expected);
+        assert.equal(meta.title, "Chapter 17");
+        assert.equal(meta.openGraph.title, "Chapter 17");
+        assert.equal(meta.twitter.title, "Chapter 17");
+        assert.equal(previews.mcqMetadata(path, { kind, number }, batch).title, fallback);
       }
     }
   });
@@ -2177,8 +2187,8 @@ async function finish(exam, token, registration = register(), batchCode) {
       const batch = parseInt(code, 36);
       const path = `/q/B${batch}/PQ4`;
       const meta = previews.mcqMetadata(path, { kind: "practice", number: 4, title: "Class 4" }, code);
-      assert.equal(meta.openGraph.title, "Practice Quiz");
-      assert.ok(meta.openGraph.description.includes(`Batch ${batch} · Class 4`));
+      assert.equal(meta.openGraph.title, "Class 4");
+      assert.ok(meta.openGraph.description.includes(`Batch ${batch}`));
       assert.equal(meta.openGraph.images[0].url, `https://www.tpc-eng.com/og-images/${expected}`);
       assert.equal(meta.openGraph.url, `https://www.tpc-eng.com${path}`);
       assert.equal(meta.alternates.canonical, meta.openGraph.url);
@@ -2212,6 +2222,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/lib/pages/mcq-metadata": previews,
       "@/lib/services/mcq-exams": service,
     };
+    imports["@/lib/pages/mcq-batch-page"] = load("src/lib/pages/mcq-batch-page.tsx", imports);
     const { default: standalone, generateMetadata: standaloneMeta } = load("src/app/p/[code]/page.tsx", imports);
     const { default: batchPage, generateMetadata: batchMeta } = load("src/app/q/[code]/[quiz]/page.tsx", imports);
     const { generateMetadata: slugMeta } = load("src/app/mcq/[slug]/page.tsx", imports);
@@ -2223,9 +2234,8 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal(page.props.slug, exam.slug);
     assert.equal(page.props.batchCode, batchCode);
     const preview = await batchMeta({ params: Promise.resolve({ code: b, quiz: batchQuiz }) });
-    assert.equal(preview.title, "Practice Quiz");
-    assert.ok(preview.description.includes(exam.title));
-    assert.equal((await standaloneMeta({ params: Promise.resolve({ code: q }) })).title, "Practice Quiz");
+    assert.equal(preview.title, exam.title);
+    assert.equal((await standaloneMeta({ params: Promise.resolve({ code: q }) })).title, exam.title);
     const direct = await slugMeta({
       params: Promise.resolve({ slug: exam.slug }),
       searchParams: Promise.resolve({ batch: batchCode, mobile: "private", token: "secret" }),
@@ -2342,6 +2352,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async () => null },
     };
     const standalone = load("src/app/p/[code]/page.tsx", imports);
+    imports["@/lib/pages/mcq-batch-page"] = load("src/lib/pages/mcq-batch-page.tsx", imports);
     const grouped = load("src/app/q/[code]/[quiz]/page.tsx", imports);
     const alias = load("src/app/q/[code]/route.ts", imports);
     const item = (await service.mcqQuizOptions()).find((option) => option.id === workbook.id);
@@ -2354,7 +2365,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     const params = Promise.resolve({ code: "WQ" + number });
     assert.equal((await standalone.default({ params })).props.slug, workbook.slug);
     const meta = await standalone.generateMetadata({ params });
-    assert.equal(meta.title, "Word Book");
+    assert.equal(meta.title, workbook.title);
     assert.match(meta.openGraph.images[0].url, /word-book\.png$/);
     await assert.rejects(() => standalone.default({ params: Promise.resolve({ code: "PQ" + number }) }), /not found/);
     const page = await grouped.default({ params: Promise.resolve({ code: "B" + parseInt(code, 36), quiz: "WQ1" }) });

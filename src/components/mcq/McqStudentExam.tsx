@@ -15,7 +15,6 @@ import {
   MCQ_TYPES,
   mcqDuration,
   mcqQuestionMarks,
-  publicMcqTitle,
   type McqActiveAttempt,
   type McqStudentState,
 } from "@/lib/dashboard/mcq-exams";
@@ -53,8 +52,7 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
   }, []);
   const exam = query.data;
   const category = MCQ_TYPES[exam?.kind ?? "practice"].title;
-  const heading = exam && publicMcqTitle(exam.kind, exam.title);
-  const categoryLabel = heading !== category && (
+  const categoryLabel = exam?.title !== category && (
     <p className="text-xs font-semibold uppercase tracking-widest text-[#cf302b]">{category}</p>
   );
   const current = state === undefined ? exam?.state : state;
@@ -91,7 +89,7 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
               <>
                 <header>
                   {categoryLabel}
-                  <h1 className="mt-2 break-words text-2xl font-semibold">{heading}</h1>
+                  <h1 className="mt-2 break-words text-2xl font-semibold">{exam.title}</h1>
                   <p className="mt-1 text-sm font-semibold text-stone-700">
                     {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}
                   </p>
@@ -121,7 +119,7 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
               <>
                 <header>
                   {categoryLabel}
-                  <h1 className="mt-1 break-words text-xl font-semibold">{heading}</h1>
+                  <h1 className="mt-1 break-words text-xl font-semibold">{exam.title}</h1>
                   <p className="mt-1 text-sm font-semibold text-stone-700">
                     {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}
                   </p>
@@ -134,9 +132,7 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
                 <p className="text-sm font-semibold text-stone-700">
                   {exam.batchTitle ? `Batch: ${exam.batchTitle}` : "No batch (standalone quiz)"}
                 </p>
-                <McqResultView
-                  result={{ ...current.result, examTitle: publicMcqTitle(exam.kind, current.result.examTitle) }}
-                />
+                <McqResultView result={{ ...current.result, examTitle: exam.title }} />
                 {exam.status === "running" && current.result.attemptNumber < exam.maxAttempts && (
                   <button className="secondary-button" onClick={() => setRegisterAgain(true)} type="button">
                     Take another attempt

@@ -9,7 +9,7 @@ import { MCQ_KINDS, MCQ_TYPES, type McqExamKind } from "@/lib/dashboard/mcq-exam
 export function parseMcqCode(code: string) {
   const match = /^([A-Z]{2})([1-9][0-9]{0,4})$/.exec(code);
   if (!match) return null;
-  const kind = MCQ_KINDS.find((key) => MCQ_TYPES[key].prefix === match[1]);
+  const kind = match[1] === "MQ" ? "monthly" : MCQ_KINDS.find((key) => MCQ_TYPES[key].prefix === match[1]);
   const number = Number(match[2]);
   return kind && number < 36 ** 3 ? { kind, number } : null;
 }

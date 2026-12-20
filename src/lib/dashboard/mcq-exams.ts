@@ -16,12 +16,6 @@ export const MCQ_TYPES = {
   workbook: { title: "Word Book", label: "Word Book", action: "Word Book", plural: "Word Book", path: "word-book", prefix: "WQ" },
 } as const;
 
-/** Keep stored assessment names intact while displaying a consistent public heading. */
-export function publicMcqTitle(kind: McqExamKind | undefined, title: string) {
-  if (kind === "workbook") return MCQ_TYPES.workbook.title;
-  return title.replace(/^\s*#?\s*work\s*book(?:\s+quiz)?\b/i, MCQ_TYPES.workbook.title);
-}
-
 export function isMcqExamKind(value: unknown): value is McqExamKind {
   return MCQ_KINDS.some((kind) => kind === value);
 }

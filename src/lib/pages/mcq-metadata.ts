@@ -3,7 +3,7 @@ import "server-only";
 
 import type { Metadata } from "next";
 
-import { MCQ_TYPES, publicMcqTitle, type McqExamKind } from "@/lib/dashboard/mcq-exams";
+import { MCQ_TYPES, type McqExamKind } from "@/lib/dashboard/mcq-exams";
 import { siteName, socialMetadata, type SocialCard } from "@/lib/pages/social-metadata";
 
 const batchCards = new Map<number, SocialCard>([
@@ -19,10 +19,8 @@ export function mcqMetadata(path: string, assessment: Assessment | null, batchCo
 
   const { kind } = assessment;
   const batch = batchCode ? parseInt(batchCode, 36) : undefined;
-  const subject = publicMcqTitle(kind, assessment.title?.trim() ?? "");
-  const title = MCQ_TYPES[kind].title;
-  const context = [batch && `Batch ${batch}`, subject !== title && subject].filter(Boolean).join(" · ");
-  const description = [`Complete your ${title} online with ${siteName}.`, context].filter(Boolean).join(" ");
+  const title = assessment.title?.trim() || MCQ_TYPES[kind].title;
+  const description = `Complete your ${MCQ_TYPES[kind].title} online with ${siteName}.${batch ? ` Batch ${batch}` : ""}`;
   const card = (batch && batchCards.get(batch)) || kind;
 
   return { ...socialMetadata({ title, description, path, card }), robots };
