@@ -2124,10 +2124,10 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/components/mcq/McqStudentExam": studentExam,
       "@/lib/pages/mcq-metadata": previews,
       "@/lib/services/mcq-exams": {
-        mcqBatchLinkDetails: async (batch, kind) => {
+        mcqBatchLinkDetails: async (batch, kind, number) => {
           assert.equal(batch, "002");
           assert.equal(kind, exam.kind);
-          return { ...exam, slug: "a".repeat(32) };
+          return { ...exam, slug: "a".repeat(32), number };
         },
         mcqShareDetails: async () => ({ ...exam, slug: "a".repeat(32), number: 2 }),
       },
@@ -2135,7 +2135,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     imports["@/lib/pages/mcq-batch-page"] = load("src/lib/pages/mcq-batch-page.tsx", imports);
     const now = new Date().toISOString();
     for (const [file, params, kind] of [
-      ["src/app/q/[code]/[quiz]/page.tsx", { code: "B2", quiz: "WQ2" }, "workbook"],
+      ["src/app/q/[code]/[quiz]/page.tsx", { code: "B2", quiz: "WQ3" }, "workbook"],
       ["src/app/p/[code]/[quiz]/page.tsx", { code: "B2", quiz: "PQ1" }, "practice"],
       ["src/app/m/[code]/[quiz]/page.tsx", { code: "B2", quiz: "MQ2" }, "monthly"],
       ["src/app/q/[code]/[quiz]/page.tsx", { code: "B2", quiz: "MT7" }, "monthly"],
@@ -2149,6 +2149,10 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.equal(meta.title, exam.title);
       assert.equal(meta.openGraph.title, exam.title);
       assert.equal(meta.twitter.title, exam.title);
+      if (params.quiz === "WQ3") {
+        assert.equal(meta.openGraph.description, "Complete your quiz - Batch 2 · Word Book Quiz 3");
+        assert.equal(meta.openGraph.images[0].url, "https://www.tpc-eng.com/og-images/tpc-kids-batch-2.jpg");
+      }
       if (params.quiz) assert.equal(new URL(meta.openGraph.url).pathname, `/${file.split("/")[2]}/B2/${params.quiz}`);
       for (const state of [
         null,
