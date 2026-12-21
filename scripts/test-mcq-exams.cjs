@@ -25,7 +25,8 @@ function matches(row, filter) {
   return Object.entries(filter).every(([key, expected]) => {
     if (key === "$or") return expected.some((condition) => matches(row, condition));
     const value = pathValue(row, key);
-    if (expected instanceof RegExp) return expected.test(value ?? "");
+    if (expected instanceof RegExp)
+      return Array.isArray(value) ? value.some((item) => expected.test(item)) : expected.test(value ?? "");
     if (expected && typeof expected === "object") {
       if ("$exists" in expected) return (value !== undefined) === expected.$exists;
       if ("$regex" in expected) return new RegExp(expected.$regex, expected.$options ?? "").test(value ?? "");
@@ -87,7 +88,18 @@ function collection() {
   return Object.assign(store, {
     findOne: async (filter) => clone(store.rows.find((row) => matches(row, filter)) ?? null),
     updateOne: async (filter, changes, options) => ({ modifiedCount: update(filter, changes, options) ? 1 : 0 }),
+    updateMany: async (filter, changes) => {
+      const rows = store.rows.filter((item) => matches(item, filter));
+      for (const row of rows) update({ _id: row._id }, changes);
+      return { matchedCount: rows.length };
+    },
     findOneAndUpdate: async (filter, changes, options) => update(filter, changes, options),
+    async bulkWrite(operations) {
+      for (const { insertOne, updateOne } of operations) {
+        if (insertOne) await store.insertOne(insertOne.document);
+        else await store.updateOne(updateOne.filter, updateOne.update);
+      }
+    },
     deleteOne: async (filter) => {
       const index = store.rows.findIndex((row) => matches(row, filter));
       if (index < 0) return { deletedCount: 0 };
@@ -254,6 +266,7 @@ const exams = collection(),
   batches = collection(),
   accounts = collection(),
   attempts = collection(),
+  profiles = collection(),
   codeCounters = collection(),
   shareAliases = collection(),
   batchLinks = collection();
@@ -278,6 +291,16 @@ const service = load("src/lib/services/mcq-exams.ts", {
     mcqBatchesCollection: () => batches,
     mcqAccountsCollection: () => accounts,
     mcqAttemptsCollection: () => attempts,
+    mcqStudentProfilesCollection: () => profiles,
+    withMcqTransaction: async (work) => {
+      const snapshot = clone([profiles.rows, attempts.rows, accounts.rows]);
+      try {
+        return await work({});
+      } catch (error) {
+        [profiles.rows, attempts.rows, accounts.rows] = snapshot;
+        throw error;
+      }
+    },
     mcqCodeCountersCollection: () => codeCounters,
     mcqShareAliasesCollection: () => shareAliases,
     mcqBatchLinksCollection: () => batchLinks,
@@ -1373,6 +1396,8 @@ async function finish(exam, token, registration = register(), batchCode) {
       });
       for (const method of ["GET", "POST", "PATCH", "DELETE"])
         assert.equal((await routes[method](new Request("http://local", { method }))).status, status);
+      for (const method of ["GET", "PATCH"])
+        assert.equal((await routes[method](new Request("http://local?contacts=true", { method }))).status, status);
     }
   });
   await check(
@@ -1446,7 +1471,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       },
     }).default;
   }
-  await check("Quiz shows seven dashboard cards with direct links and respects read access", async () => {
+  await check("Quiz shows dashboard cards with direct links and respects read access", async () => {
     const Page = loadQuizHome({ can: (action) => action === "read" });
     const html = renderToStaticMarkup(React.createElement(Page));
     const links = [...html.matchAll(/<a [^>]+>.*?<\/a>/g)].map(([link]) => link);
@@ -1458,6 +1483,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       ["Word Book", "word-book"],
       ["Result", "result"],
       ["Students", "students"],
+      ["Settings", "settings"],
     ];
     assert.equal(links.length, expected.length);
     expected.forEach(([name, path], index) => {
@@ -1466,7 +1492,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.ok(links[index].includes("<svg"));
       assert.ok(fs.existsSync("src/app/dashboard/quiz/" + path + "/page.tsx"));
     });
-    assert.ok(html.includes("7 sections"));
+    assert.ok(html.includes(expected.length + " sections"));
     assert.match(html, /<h1[^>]*>Quiz<\/h1>/);
     assert.doesNotMatch(html, /role="tablist"|<table|Open the new Practice Quiz pages/);
     assert.equal(social.pageCard("/dashboard/quiz/word-book"), "workbook");
@@ -1475,7 +1501,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.doesNotMatch(restricted, /<a /);
     assert.match(restricted, /Read permission for Quiz/);
   });
-  await check("all seven standalone pages omit the shared menu and retain their own content and actions", async () => {
+  await check("standalone pages omit the shared menu and retain their own content and actions", async () => {
     let canCreate = true;
     const empty = { default: () => null };
     const subpage = load("src/components/mcq/McqSubpage.tsx", {
@@ -1488,6 +1514,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/components/mcq/McqDashboardSummary": { default: ({ manage }) => manage ? "Batch content" : "Summary content" },
       "@/components/mcq/McqLibrary": { default: ({ kind }) => "Library " + kind },
       "@/components/mcq/McqStudents": { default: () => "Students content" },
+      "@/components/mcq/McqStudentSettings": { default: () => "Student settings" },
       "@/components/mcq/McqResults": { default: ({ initialBatch, initialQuiz }) => [initialBatch, initialQuiz].join("/") },
       "@/lib/dashboard/use-dashboard-permissions": {
         useDashboardPermissions: () => ({ can: (action) => action !== "create" || canCreate }),
@@ -1502,6 +1529,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       ["word-book", "Library workbook", "New Word Book"],
       ["result", "b/q"],
       ["students", "Students content"],
+      ["settings", "Student settings"],
     ]) {
       const Page = load("src/app/dashboard/quiz/" + path + "/page.tsx", {
         "@/components/mcq/McqSubpage": subpage,
@@ -1518,7 +1546,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       }
     }
   });
-  await check("all seven tabs show one shared overlay for missing data and stay usable during cached refreshes", async () => {
+  await check("tabs show one shared overlay for missing data and stay usable during cached refreshes", async () => {
     const pending = { isFetching: true, isLoading: true };
     let cached = false;
     const query = (currentData) => cached ? { isFetching: true, currentData } : pending;
@@ -1538,6 +1566,7 @@ async function finish(exam, token, registration = register(), batchCode) {
         useGetMcqSummaryQuery: () => query({}),
         useGetMcqExamsQuery: list,
         useGetMcqStudentsQuery: list,
+        useGetMcqStudentContactsQuery: list,
         useGetMcqResultsQuery: list,
         useGetMcqStudentReportQuery: () => ({}),
         useGetMcqResultQuery: () => ({}),
@@ -1557,6 +1586,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       ["McqDashboardSummary", [{ manage: false }, { manage: true }]],
       ["McqLibrary", rules.MCQ_KINDS.map((kind) => ({ kind }))],
       ["McqStudents", [{}]],
+      ["McqStudentSettings", [{}]],
       ["McqResults", [{ initialBatch: "" }]],
     ]) {
       const Tab = load(`src/components/mcq/${component}.tsx`, imports).default;
@@ -2535,6 +2565,169 @@ async function finish(exam, token, registration = register(), batchCode) {
       assert.deepEqual([...html.matchAll(/name="destination" value="(\w+)"/g)].map((m) => m[1]), rules.MCQ_KINDS.filter((k) => k !== kind));
       assert.match(html, /disabled=""[^>]*>Move<\/button>/);
     }
+  });
+  await check("settings lists mobile first, hides history in the list and limits editing to editors", async () => {
+    const contact = { name: "Sample Student", mobile: "01745678005", oldMobiles: ["01745678006"] };
+    const sharedRows = ["Zara", "Rafi"].map((name) => ({ name, mobile: "01745678007", shared: true, oldMobiles: [] }));
+    const Settings = load("src/components/mcq/McqStudentSettings.tsx", {
+      "@/components/ui/global-toast": {},
+      "@/components/ui/loading-state": loading,
+      "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+      "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": {
+        useGetMcqStudentContactsQuery: () => ({ currentData: { items: [contact, ...sharedRows], total: 2 } }),
+      },
+    }).default;
+    const render = (canUpdate) => renderToStaticMarkup(React.createElement(Settings, { canUpdate }));
+    const html = render(true);
+    assert.match(html, /href="\/result\/student"/);
+    assert.ok(html.includes(contact.mobile) && html.indexOf(contact.mobile) < html.indexOf(contact.name));
+    assert.ok(!html.includes(contact.oldMobiles[0]));
+    assert.match(html, /aria-label="Edit Sample Student"/);
+    assert.match(html, /Mobile numbers with multiple names/);
+    for (const row of sharedRows) {
+      const label = 'aria-label="Edit ' + row.name + ' on ' + row.mobile + '"';
+      assert.ok(html.includes(label) && html.indexOf(label) < html.indexOf(contact.mobile));
+      assert.ok(!render(false).includes(label));
+    }
+    assert.match(render(false), /aria-label="View Sample Student"/);
+    assert.doesNotMatch(render(false), /aria-label="Edit Sample Student"/);
+  });
+  await check("shared numbers stay together above single names across pages and edits affect only the chosen name", async () => {
+    const shared = "01788880001", separate = "01788880002", taken = "01788880003";
+    const batch = await service.saveMcqBatch({ title: "Shared mobile group" });
+    const code = (await service.mcqBatchOptions()).find((item) => item.id === batch.id).shortCode;
+    const quiz = await service.saveMcqExam({ ...input(1, 3), batchId: batch.id });
+    const other = await service.saveMcqExam(input(1, 2));
+    const first = await finish(quiz, "shared-one", register(shared, "Zara"), code);
+    const second = await finish(quiz, "shared-two", register(shared, "Zaid"), code);
+    await finish(other, "shared-three", register(shared, "Zhara"));
+    const active = await service.startMcqExam(quiz.slug, "shared-four", register(shared, "Zara"), code);
+    await finish(other, "occupied", register(taken, "Already taken"));
+    for (let i = 10; i < 36; i++) await finish(other, "single-" + i, register("017888800" + i, "A student " + i));
+    const page = await service.listMcqStudentContacts(1, "0178888");
+    assert.equal(page.total, 28);
+    assert.deepEqual(page.items.slice(0, 3).map((row) => row.name), ["Zaid", "Zara", "Zhara"]);
+    assert.ok(page.items.slice(0, 3).every((row) => row.shared && row.mobile === shared));
+    assert.equal(page.items.length, 27);
+    assert.equal((await service.listMcqStudentContacts(2, "0178888")).items.length, 3);
+    assert.deepEqual((await service.listMcqStudentContacts(1, "zhara")).items, page.items.slice(0, 3));
+    const edit = (currentName, mobile, name) =>
+      service.updateMcqStudent({ currentMobile: shared, currentName, mobile, name });
+    await assert.rejects(() => edit(undefined, separate, "Zara"), { status: 409 });
+    await assert.rejects(() => edit("Zara", taken, "Zara"), { status: 409 });
+    await edit("Zhara", shared, "Zara");
+    await assert.rejects(() => edit("Zhara", separate, "Zara"), { status: 409 });
+    assert.deepEqual((await service.listMcqStudentContacts(1, shared)).items.map((row) => row.name), ["Zaid", "Zara"]);
+    const contact = await edit("Zara", separate, "Zara Khan");
+    assert.deepEqual(contact, { name: "Zara Khan", mobile: separate, oldMobiles: [shared] });
+    assert.deepEqual((await service.listMcqStudentContacts(1, separate)).items, [contact]);
+    assert.deepEqual((await service.listMcqStudentContacts(1, shared)).items, [
+      { mobile: shared, name: "Zaid", oldMobiles: [] },
+    ]);
+    const remaining = await service.getMcqStudentReport(shared);
+    const moved = await service.getMcqStudentReport(separate);
+    assert.deepEqual(remaining.results.map((row) => row.id), [second.id]);
+    assert.equal(remaining.results[0].attemptNumber, 1);
+    assert.equal(moved.results.length, 2);
+    assert.ok(moved.results.some((row) => row.id === first.id));
+    assert.ok(moved.results.every((row) => row.studentName === "Zara Khan" && row.mobile === separate));
+    const route = load("src/app/api/result/student/v1/route.ts", {
+      "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async () => null },
+      "@/lib/services/mcq-exams": service,
+    });
+    const detail = (mobile, attemptId) => route.POST(new Request("http://local/api/result/student/v1", {
+      method: "POST", body: JSON.stringify({ mobile, examId: quiz.id, attemptId }),
+    }));
+    assert.equal((await detail(shared, first.id)).status, 404);
+    assert.equal((await detail(shared, second.id)).status, 200);
+    assert.equal((await detail(separate, first.id)).status, 200);
+    assert.equal((await detail(separate, second.id)).status, 404);
+    const resume = await service.startMcqExam(quiz.slug, "shared-four", register(separate), code);
+    assert.equal(resume.attempt.id, active.attempt.id);
+    assert.equal(resume.attempt.attemptNumber, 2);
+    assert.equal((await finish(quiz, "shared-five", register(shared, "Zaid"), code)).attemptNumber, 2);
+    await finish(quiz, "shared-four", register(separate), code);
+    assert.equal((await finish(quiz, "shared-six", register(separate), code)).attemptNumber, 3);
+    await assert.rejects(() => service.startMcqExam(quiz.slug, "shared-limit", register(separate), code), { status: 403 });
+    const changed = await service.updateMcqStudent({
+      currentMobile: separate, currentName: "Zara Khan", mobile: "01788880004", name: "Zara Khan",
+    });
+    assert.deepEqual(changed.oldMobiles, [separate, shared]);
+    assert.equal((await service.getMcqStudentReport(shared)).name, "Zaid");
+    const kept = await service.startMcqExam(quiz.slug, "shared-seven", register(shared, "Mina"), code);
+    await edit("Zaid", "01788880005", "Zaid");
+    const stillActive = await service.startMcqExam(quiz.slug, "shared-seven", register(shared, "Mina"), code);
+    assert.equal(stillActive.attempt.id, kept.attempt.id);
+    assert.equal(stillActive.attempt.attemptNumber, 1);
+    assert.equal((await service.getMcqStudentReport(shared)).results.length, 0);
+    assert.equal((await service.getMcqStudentReport("01788880005")).results.length, 2);
+  });
+  await check("student edits preserve history, attempts and quotas while public lookups only accept the current number", async () => {
+    const original = "01745678001", second = "01745678002", current = "01745678003", taken = "01745678004";
+    const batch = await service.saveMcqBatch({ title: "Settings batch" });
+    const code = (await service.mcqBatchOptions()).find((item) => item.id === batch.id).shortCode;
+    const exam = await service.saveMcqExam({ ...input(1, 2), batchId: batch.id });
+    const first = await finish(exam, "student-first", register(original, "Initial"), code);
+    const active = await service.startMcqExam(exam.slug, "student-next", register(original, "Initial"), code);
+    await finish(exam, "another-student", register(taken, "Other"), code);
+    const admin = load("src/app/api/dashboard/mcq/v1/route.ts", {
+      "@/app/api/lib/mcq-exam-access": {
+        authorizeMcqAdmin: async () => null,
+        mcqJson: (value) => Response.json(value),
+        mcqPage: () => 1,
+        mcqError: (error) => { throw error; },
+      },
+      "@/lib/services/mcq-exams": service,
+    });
+    const edit = async (currentMobile, mobile, name = "Updated") => {
+      const response = await admin.PATCH(new Request("http://local?contacts=true", {
+        method: "PATCH", body: JSON.stringify({ currentMobile, mobile, name }),
+      }));
+      return response.json();
+    };
+    await assert.rejects(() => edit(original, taken), { status: 409 });
+    await assert.rejects(() => edit(original, "0170000000"), { status: 400 });
+    await assert.rejects(() => edit(original, second, "  "), { status: 400 });
+    assert.deepEqual((await edit(original, original, "Name only")).oldMobiles, []);
+    assert.deepEqual((await edit(original, second)).oldMobiles, [original]);
+    await assert.rejects(() => edit(taken, original), { status: 409 });
+    await assert.rejects(() => edit(original, current), { status: 404 });
+    const contact = await edit(second, "+88" + current);
+    assert.deepEqual(contact, { mobile: current, name: "Updated", oldMobiles: [second, original] });
+    const directory = await admin.GET(new Request("http://local?contacts=true&q=" + current));
+    assert.deepEqual((await directory.json()).items, [contact]);
+    const resumed = await service.startMcqExam(exam.slug, "student-next", register(current), code);
+    assert.equal(resumed.attempt.id, active.attempt.id);
+    assert.equal(resumed.attempt.studentName, "Updated");
+    await finish(exam, "student-next", register(current), code);
+    await assert.rejects(() => service.startMcqExam(exam.slug, "extra", register(current), code), { status: 403 });
+    await assert.rejects(() => service.startMcqExam(exam.slug, "old", register(original), code), { status: 409 });
+    const next = await service.saveMcqExam(input(1));
+    assert.equal((await finish(next, "future", register(current, "Old spelling"))).studentName, "Updated");
+
+    const route = load("src/app/api/result/student/v1/route.ts", {
+      "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async () => null },
+      "@/lib/services/mcq-exams": service,
+    });
+    const lookup = (mobile, details = {}) => route.POST(new Request("http://local/api/result/student/v1", {
+      method: "POST", body: JSON.stringify({ mobile, ...details }),
+    }));
+    const detail = { examId: exam.id, attemptId: first.id };
+    for (const old of [original, second]) {
+      assert.equal((await lookup(old)).status, 404);
+      assert.equal((await lookup(old, detail)).status, 404);
+    }
+    const report = await (await lookup(current)).json();
+    assert.equal(report.name, "Updated");
+    assert.equal(report.results.length, 3);
+    assert.ok(report.results.every((row) => row.mobile === current && row.studentName === "Updated"));
+    assert.equal(report.batches[0].id, batch.id);
+    assert.doesNotMatch(JSON.stringify(report), new RegExp([original, second, "oldMobiles"].join("|")));
+    const result = await (await lookup(current, detail)).json();
+    assert.equal(result.mobile, current);
+    assert.equal(result.score, first.score);
+    assert.equal((await service.getMcqStudentReport(taken)).name, "Other");
+    assert.deepEqual((await edit(current, original)).oldMobiles, [current, second]);
   });
   console.log(`Public MCQ exams: ${passed} scenarios passed, without live database writes.`);
 })()

@@ -20,6 +20,7 @@ import McqLibrary from "@/components/mcq/McqLibrary";
 import McqPdfImportDialog from "@/components/mcq/McqPdfImportDialog";
 import McqResults from "@/components/mcq/McqResults";
 import McqStudents from "@/components/mcq/McqStudents";
+import McqStudentSettings from "@/components/mcq/McqStudentSettings";
 import { LoadingState } from "@/components/ui/loading-state";
 import { MCQ_TYPES, isMcqExamKind, mcqDashboardPaths, type mcqSections } from "@/lib/dashboard/mcq-exams";
 import type { McqBatchOption, McqExam, McqExamInput, McqExamKind, McqQuestion } from "@/lib/dashboard/mcq-exams";
@@ -173,6 +174,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
               </div>
             )}
             {tab === "students" && <McqStudents />}
+            {tab === "settings" && <McqStudentSettings canUpdate={permissions.can("update")} />}
             {tab === "results" && (
               <McqResults
                 canDelete={permissions.can("delete")}

@@ -1,0 +1,30 @@
+Profile 
+        - Student ID [Only Number 6 digits, start with 270001][auto generated and unique]
+
+    # Contact
+        - Parents' Mobile Number 
+        - WhatsApp Number
+
+    # Personal information
+        - Student Name
+        - Class
+        - Father's Name
+        - Mother's Name
+        - Date of Birth
+        - Relegion
+        - Gender
+        - Address
+          - Location
+          - Present Address
+          - Courier Address
+          - House Number
+          - House Name
+          - City / Road / Sector
+          - Police Station / Post Office
+
+
+    # Billing and Report 
+        - 
+
+
+* Admission Form.

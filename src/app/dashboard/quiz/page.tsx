@@ -8,7 +8,7 @@
 
 "use client";
 
-import { BookOpen, CalendarDays, ChartColumn, ClipboardCheck, Layers, NotebookPen, UsersRound } from "lucide-react";
+import { BookOpen, CalendarDays, ChartColumn, ClipboardCheck, Layers, NotebookPen, Settings, UsersRound } from "lucide-react";
 
 import DashboardSectionGrid from "@/components/dashboard-ui/DashboardSectionGrid";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -23,6 +23,7 @@ const icons = {
   workbook: NotebookPen,
   results: ClipboardCheck,
   students: UsersRound,
+  settings: Settings,
 };
 
 const sections = mcqSections.map(({ id, label }) => {

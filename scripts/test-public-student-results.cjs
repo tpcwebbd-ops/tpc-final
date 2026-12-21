@@ -49,6 +49,7 @@ const post = (body) => route.POST(new Request("http://localhost/api/result/stude
   const html = renderToStaticMarkup(React.createElement(Search));
   assert.match(html, /placeholder="017\.\.\.\.\.\.\.\."/);
   assert.match(html, /type="tel"/);
+  assert.match(html, /Current student or parent mobile number/);
   assert.match(html, /Search<\/button>/);
   assert.doesNotMatch(html, /View result|Attempt 1/);
   const quiz = (id, participation) => ({ id, title: id, kind: "practice", status: "running", participation, url: `/mcq/${id}?batch=001` });
@@ -63,7 +64,7 @@ const post = (body) => route.POST(new Request("http://localhost/api/result/stude
     "@base-ui/react/dialog": { Dialog: { Root: () => null } },
     "@/components/mcq/McqResultView": { default: () => null },
     "@/components/ui/loading-state": { LoadingState: () => null },
-    "@/lib/dashboard/mcq-exams": { mcqDate: () => "Date", mcqDuration: () => "Time" },
+    "@/lib/dashboard/mcq-exams": load("src/lib/dashboard/mcq-exams.ts", {}),
   }).default;
   const resultsHtml = renderToStaticMarkup(React.createElement(RenderResults));
   assert.ok(resultsHtml.indexOf("Quiz summary") < resultsHtml.indexOf("Completed results"));
@@ -82,7 +83,7 @@ const post = (body) => route.POST(new Request("http://localhost/api/result/stude
     "@base-ui/react/dialog": { Dialog: { Root: ({ open, children }) => open ? React.createElement("div", { role: "dialog" }, children) : null, Portal: wrapper, Backdrop: wrapper, Popup: wrapper, Title: wrapper, Description: wrapper, Close: wrapper } },
     "@/components/mcq/McqResultView": { default: () => null },
     "@/components/ui/loading-state": { LoadingState: () => null },
-    "@/lib/dashboard/mcq-exams": { mcqDate: () => "Date", mcqDuration: () => "Time" },
+    "@/lib/dashboard/mcq-exams": load("src/lib/dashboard/mcq-exams.ts", {}),
   }).default;
   const modalHtml = renderToStaticMarkup(React.createElement(SearchModal));
   assert.match(modalHtml, /role="dialog"/);

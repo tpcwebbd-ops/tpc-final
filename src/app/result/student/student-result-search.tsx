@@ -101,7 +101,7 @@ export default function StudentResultSearch() {
 
   const searchForm = (
     <form className="mt-5 space-y-4" onSubmit={search} noValidate>
-      <label className="block text-sm font-medium text-stone-700" htmlFor="student-mobile">Mobile number</label>
+      <label className="block text-sm font-medium text-stone-700" htmlFor="student-mobile">Current student or parent mobile number</label>
       <input id="student-mobile" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="017........"
         value={mobile} onChange={(event) => setMobile(event.target.value)} aria-invalid={!!error}
         aria-describedby={error ? "student-search-error" : undefined}

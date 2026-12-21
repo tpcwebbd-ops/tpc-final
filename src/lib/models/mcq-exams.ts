@@ -6,8 +6,26 @@
 
 import "server-only";
 
+import type { ClientSession } from "mongodb";
+
 import type { McqBatch, McqExam, McqExamKind, McqExamStatus, McqQuestion } from "@/lib/dashboard/mcq-exams";
-import { database } from "@/lib/db";
+import { database, mongoClient } from "@/lib/db";
+
+export function withMcqTransaction<T>(work: (session: ClientSession) => Promise<T>) {
+  return mongoClient.withSession((session) => session.withTransaction(work));
+}
+
+// The current number is first. A single unique index also protects retired numbers.
+export type McqStudentProfile = {
+  _id: string;
+  numbers: string[];
+  // A previous shared number still belongs to the students who kept it.
+  previousSharedMobiles?: string[];
+  name?: string | null;
+  lastRegistrationId?: string;
+  revision?: number;
+};
+export const mcqStudentProfilesCollection = () => database().collection<McqStudentProfile>("mcq_student_profiles");
 
 // Older exams have no status; they remain running until explicitly changed.
 export type McqExamDocument = Omit<McqExam, "status" | "batchId"> & {
@@ -78,6 +96,8 @@ export function ensureMcqIndexes() {
       mcqBatchLinksCollection().createIndex({ batchId: 1, examId: 1 }, { unique: true }),
       mcqExamsCollection().createIndex({ batchId: 1, createdAt: -1 }),
       mcqAccountsCollection().createIndex({ examId: 1, mobile: 1, batchId: 1 }, { unique: true }),
+      mcqAccountsCollection().createIndex({ mobile: 1 }),
+      mcqStudentProfilesCollection().createIndex({ numbers: 1 }, { unique: true }),
       mcqAttemptsCollection().createIndex({ examId: 1, status: 1, submittedAt: -1 }),
       mcqAttemptsCollection().createIndex({ status: 1, submittedAt: -1 }),
       mcqAttemptsCollection().createIndex({ batchId: 1, status: 1, submittedAt: -1 }),

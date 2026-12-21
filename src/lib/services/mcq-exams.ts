@@ -8,7 +8,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 
-import type { Filter } from "mongodb";
+import type { AnyBulkWriteOperation, ClientSession, Filter } from "mongodb";
 
 import {
   MCQ_CHOICE_PAGE_SIZE,
@@ -41,6 +41,7 @@ import {
   type McqResult,
   type McqResultFilters,
   type McqStudentBatchProgress,
+  type McqStudentContact,
   type McqStudentState,
   type McqStudentsPage,
   type McqStudentReport,
@@ -54,13 +55,14 @@ import {
   mcqCodeCountersCollection,
   mcqExamsCollection,
   mcqShareAliasesCollection,
+  mcqStudentProfilesCollection,
+  withMcqTransaction,
+  type McqAccountDocument,
   type McqAttemptDocument,
   type McqExamDocument,
   type McqBatchDocument,
+  type McqStudentProfile,
 } from "@/lib/models/mcq-exams";
-
-const accountId = (examId: string, mobile: string, batchId: string | null = null) =>
-  JSON.stringify(batchId ? [examId, mobile, batchId] : [examId, mobile]);
 
 function shareAliasBase(exam: McqExamDocument): string {
   const { title, prefix } = MCQ_TYPES[exam.kind ?? "practice"];
@@ -1017,29 +1019,35 @@ export async function startMcqExam(
       throw new McqExamError(409, "Please reload the examination and try again.");
     return studentState(previous);
   }
+  // Legacy account IDs contain a phone number. Use the unique compound index
+  // so an edit can keep the same account, quota and active reservation.
+  const accountKey = { examId: exam.id, mobile, batchId };
   // Existing attempts can still be resumed, but a closed or draft batch cannot
   // reserve a new attempt. Check before creating a student account.
   if (exam.status !== "running") {
-    const account = await mcqAccountsCollection().findOne({ _id: accountId(exam.id, mobile, batchId) });
+    const account = await mcqAccountsCollection().findOne(accountKey);
     if (account?.activeAttemptId) {
       const active = await mcqAttemptsCollection().findOne({ _id: account.activeAttemptId });
       if (active?.status === "in-progress" && active.tokenHash === tokenHash) return studentState(active);
     }
     throw new McqExamError(403, "This examination is not currently open for new attempts.");
   }
-  const _id = accountId(exam.id, mobile, batchId);
+  const profile = await mcqStudentProfilesCollection().findOne({ numbers: mobile });
+  if (profile && profile.numbers[0] !== mobile)
+    throw new McqExamError(409, "Use your current mobile number to start the examination.");
   try {
     await mcqAccountsCollection().updateOne(
-      { _id },
-      { $setOnInsert: { examId: exam.id, mobile, batchId, used: 0, activeAttemptId: null, reservationAt: null } },
+      accountKey,
+      { $setOnInsert: { _id: randomUUID(), used: 0, activeAttemptId: null, reservationAt: null } },
       { upsert: true },
     );
   } catch (error) {
     if (!error || typeof error !== "object" || !("code" in error) || error.code !== 11000) throw error;
   }
   await ensureRegistrationExamExists(exam.id);
-  let account = await mcqAccountsCollection().findOne({ _id });
+  let account = await mcqAccountsCollection().findOne(accountKey);
   if (!account) throw new McqExamError(503, "Could not start the examination. Please retry.");
+  const { _id } = account;
   if (account.activeAttemptId) {
     const active = await mcqAttemptsCollection().findOne({ _id: account.activeAttemptId });
     if (active?.status === "in-progress") {
@@ -1064,7 +1072,7 @@ export async function startMcqExam(
     }
   }
   const reserved = await mcqAccountsCollection().findOneAndUpdate(
-    { _id, activeAttemptId: null, used: { $lt: exam.maxAttempts } },
+    { _id, mobile, activeAttemptId: null, used: { $lt: exam.maxAttempts } },
     { $inc: { used: 1 }, $set: { activeAttemptId: id, reservationAt: new Date().toISOString() } },
     { returnDocument: "after" },
   );
@@ -1113,6 +1121,16 @@ export async function startMcqExam(
     totalTimeMs: 0,
   };
   try {
+    // Claim the number after reserving the slot. An edit checks for pending
+    // reservations and the unique profile index prevents competing claims.
+    const contact = await mcqStudentProfilesCollection().findOneAndUpdate(
+      { numbers: mobile },
+      { $setOnInsert: { _id: mobile, numbers: [mobile] }, $set: { lastRegistrationId: id } },
+      { upsert: true, returnDocument: "after" },
+    );
+    if (!contact || contact.numbers[0] !== mobile)
+      throw new McqExamError(409, "Use your current mobile number to start the examination.");
+    if (contact.name) attempt.studentName = contact.name;
     await mcqAttemptsCollection().insertOne(attempt);
   } catch (error) {
     // If another identical request inserted the same attempt, keep its reservation.
@@ -1402,6 +1420,197 @@ export async function listMcqStudents(page: number, search?: string, sort?: McqN
   };
 }
 
+function previousMobiles(profile: McqStudentProfile) {
+  return [...profile.numbers.slice(1), ...(profile.previousSharedMobiles ?? [])];
+}
+
+export async function listMcqStudentContacts(page: number, search?: string) {
+  const pattern = searchPattern(search);
+  const match = pattern ? new RegExp(pattern, "i") : null;
+  // Group before filtering and paging so a search for any name shows the whole
+  // group. Use exact spelling for both the displayed names and the edit filter.
+  const [result] = await mcqAttemptsCollection()
+    .aggregate<{ items: { _id: string; names: string[] }[]; count: { total: number }[] }>([
+      { $group: { _id: "$mobile", names: { $addToSet: "$studentName" } } },
+      ...(match ? [{ $match: { $or: [{ names: match }, { _id: match }] } }] : []),
+      { $addFields: { nameCount: { $size: "$names" } } },
+      { $sort: { nameCount: -1, names: 1, _id: 1 } },
+      { $facet: { items: [{ $skip: (page - 1) * 25 }, { $limit: 25 }], count: [{ $count: "total" }] } },
+    ])
+    .toArray();
+  const items = result?.items ?? [];
+  const profiles = await mcqStudentProfilesCollection()
+    .find({ numbers: { $in: items.map((row) => row._id) } })
+    .toArray();
+  const history = new Map(profiles.map((profile) => [profile.numbers[0], previousMobiles(profile)]));
+  return {
+    items: items.flatMap(({ _id: mobile, names }) =>
+      names.sort((a, b) => a.localeCompare(b)).map((name) => ({
+        mobile,
+        name,
+        oldMobiles: history.get(mobile) ?? [],
+        ...(names.length > 1 && { shared: true }),
+      })),
+    ),
+    total: result?.count[0]?.total ?? 0,
+    page,
+  };
+}
+
+type ContactAttempt = Pick<McqAttemptDocument, "_id" | "examId" | "batchId" | "studentName" | "attemptNumber">;
+
+// Accounts enforce attempt limits per quiz, batch and mobile. A shared account
+// may contain attempts for both students, including one still in progress.
+async function splitStudentAccounts(
+  rows: ContactAttempt[],
+  accounts: McqAccountDocument[],
+  currentName: string,
+  mobile: string,
+  session: ClientSession,
+) {
+  const key = (item: ContactAttempt | McqAccountDocument) => JSON.stringify([item.examId, item.batchId ?? null]);
+  const byQuiz = new Map(accounts.map((account) => [key(account), account]));
+  const groups = new Map<string, ContactAttempt[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const group = groups.get(id) ?? [];
+    group.push(row);
+    groups.set(id, group);
+  }
+  const changes: AnyBulkWriteOperation<McqAccountDocument>[] = [];
+  const renumber: AnyBulkWriteOperation<McqAttemptDocument>[] = [];
+  for (const [id, group] of groups) {
+    const moved = group.filter((row) => row.studentName === currentName);
+    if (!moved.length) continue;
+    const account = byQuiz.get(id);
+    if (account && moved.length === group.length && account.used === moved.length) {
+      changes.push({ updateOne: { filter: { _id: account._id }, update: { $set: { mobile } } } });
+      continue;
+    }
+    const activeMoved = moved.some((row) => row._id === account?.activeAttemptId);
+    const inactive = { activeAttemptId: null, reservationAt: null };
+    if (account) {
+      // Deleted results still consume slots. Leave unattributable slots on the original account.
+      const used = Math.max(account.used, group.length) - moved.length;
+      changes.push({
+        updateOne: { filter: { _id: account._id }, update: { $set: { used, ...(activeMoved && inactive) } } },
+      });
+    }
+    changes.push({
+      insertOne: {
+        document: {
+          _id: randomUUID(),
+          examId: group[0].examId,
+          batchId: group[0].batchId ?? null,
+          mobile,
+          used: moved.length,
+          ...(account && activeMoved
+            ? { activeAttemptId: account.activeAttemptId, reservationAt: account.reservationAt }
+            : inactive),
+        },
+      },
+    });
+    // Keep the original order on each side and avoid reusing a displayed
+    // attempt number when either student starts their next quiz.
+    let transferred = 0;
+    for (const row of group) {
+      const attemptNumber = row.studentName === currentName ? ++transferred : row.attemptNumber - transferred;
+      if (row.attemptNumber !== attemptNumber)
+        renumber.push({ updateOne: { filter: { _id: row._id }, update: { $set: { attemptNumber } } } });
+    }
+  }
+  if (changes.length) await mcqAccountsCollection().bulkWrite(changes, { session });
+  if (renumber.length) await mcqAttemptsCollection().bulkWrite(renumber, { session });
+}
+
+export async function updateMcqStudent(value: unknown): Promise<McqStudentContact> {
+  const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const currentMobile = normalizeMcqMobile(body.currentMobile);
+  const currentName = typeof body.currentName === "string" ? body.currentName : "";
+  const mobile = normalizeMcqMobile(body.mobile);
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (
+    !currentMobile ||
+    currentMobile !== body.currentMobile ||
+    !mobile ||
+    (mobile !== currentMobile && mobile.length !== 11)
+  )
+    throw new McqExamError(400, "Enter an 11-digit mobile number.");
+  if (!name || name.length > 120) throw new McqExamError(400, "Enter a student name of up to 120 characters.");
+
+  await ensureMcqIndexes();
+  const conflict = new McqExamError(409, "This mobile number is already associated with another student.");
+  try {
+    return await withMcqTransaction(async (session) => {
+      const attempts = mcqAttemptsCollection();
+      const accounts = mcqAccountsCollection();
+      const profiles = mcqStudentProfilesCollection();
+      const source = { mobile: currentMobile };
+      const exists = { session, projection: { _id: 1 } };
+      const rows = await attempts
+        .find(source, { session, projection: { _id: 1, studentName: 1, examId: 1, batchId: 1, attemptNumber: 1 } })
+        .sort({ attemptNumber: 1 })
+        .toArray();
+      if (!rows.length) throw new McqExamError(404, "Student not found. Refresh the list.");
+      const names = new Set(rows.map((row) => row.studentName));
+      if ((names.size > 1 || body.currentName !== undefined) && !names.has(currentName))
+        throw new McqExamError(409, "The student list has changed. Refresh it and select the name to edit.");
+      const selectedName = currentName || rows[0].studentName;
+      const splitting = names.size > 1 && mobile !== currentMobile;
+      const profile = await profiles.findOne({ numbers: currentMobile }, { session });
+      if (profile && profile.numbers[0] !== currentMobile) throw new McqExamError(409, "Refresh the student list.");
+      if (mobile !== currentMobile) {
+        if ((await attempts.findOne({ mobile }, exists)) || (await accounts.findOne({ mobile }, exists))) throw conflict;
+        const owner = await profiles.findOne({ numbers: mobile }, exists);
+        if (owner && (splitting || owner._id !== profile?._id)) throw conflict;
+      }
+
+      // Only enforce a single registration name after editing the sole student
+      // or correcting all spellings to the same name. A split leaves the
+      // original number available to the other students.
+      const numbers = profile?.numbers ?? [currentMobile];
+      const history = profile?.previousSharedMobiles ?? [];
+      const nextNumbers = splitting ? numbers : [mobile, ...numbers.filter((number) => number !== mobile)];
+      names.delete(selectedName);
+      names.add(name);
+      const profileName = !splitting && names.size === 1 ? name : null;
+      // Writing the same profile as registration serializes concurrent edits.
+      await profiles.updateOne(
+        { _id: profile?._id ?? currentMobile },
+        { $set: { name: profileName, numbers: nextNumbers }, $inc: { revision: 1 } },
+        { session, upsert: true },
+      );
+      // A start may have reserved its slot but not yet inserted its attempt.
+      const recent = new Date(Date.now() - 120_000).toISOString();
+      const studentAccounts = await accounts.find(source, { session }).toArray();
+      const ids = new Set(rows.map((row) => row._id));
+      if (
+        studentAccounts.some(
+          (row) => row.activeAttemptId && row.reservationAt && row.reservationAt >= recent && !ids.has(row.activeAttemptId),
+        )
+      )
+        throw new McqExamError(409, "A quiz is starting. Please save again in a moment.");
+
+      const oldMobiles = [...nextNumbers.slice(splitting ? 0 : 1), ...history];
+      if (splitting) {
+        await profiles.insertOne({ _id: mobile, numbers: [mobile], previousSharedMobiles: oldMobiles, name }, { session });
+        await splitStudentAccounts(rows, studentAccounts, selectedName, mobile, session);
+      } else if (mobile !== currentMobile) {
+        await accounts.updateMany(source, { $set: { mobile } }, { session });
+      }
+      await attempts.updateMany(
+        { ...source, studentName: selectedName },
+        { $set: { mobile, studentName: name } },
+        { session },
+      );
+      return { name, mobile, oldMobiles };
+    });
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === 11000) throw conflict;
+    throw error;
+  }
+}
+
 export async function getMcqStudentReport(mobile: string): Promise<McqStudentReport> {
   const normalized = normalizeMcqMobile(mobile);
   if (!normalized || normalized !== mobile) throw new McqExamError(400, "Provide a valid student mobile number.");
@@ -1519,7 +1728,7 @@ export async function deleteMcqExamResult(examId: string, attemptId: string) {
   // interrupted-start recovery cannot mistake it for a failed registration.
   // The student's used allowance stays unchanged when a result is deleted.
   await mcqAccountsCollection().updateOne(
-    { _id: accountId(examId, attempt.mobile, attempt.batchId ?? null), activeAttemptId: attemptId },
+    { examId, activeAttemptId: attemptId },
     { $set: { activeAttemptId: null, reservationAt: null } },
   );
   const deleted = await mcqAttemptsCollection().deleteOne(filter);

@@ -12,6 +12,7 @@ import {
   deleteMcqExamResult,
   getMcqExam,
   getMcqStudentReport,
+  listMcqStudentContacts,
   listMcqStudents,
   listMcqExams,
   listMcqBatches,
@@ -25,6 +26,7 @@ import {
   moveMcqExam,
   saveMcqBatch,
   saveMcqExam,
+  updateMcqStudent,
 } from "@/lib/services/mcq-exams";
 
 export async function GET(request: Request) {
@@ -37,6 +39,8 @@ export async function GET(request: Request) {
     if (sortValue && !["recent", "name-asc", "name-desc"].includes(sortValue))
       throw new McqExamError(400, "Invalid name sort order.");
     const sort = (sortValue || undefined) as McqNameSort | undefined;
+    if (params.get("contacts") === "true")
+      return mcqJson(await listMcqStudentContacts(mcqPage(params.get("page")), params.get("q") || undefined));
     if (params.get("students") === "true") {
       const mobile = params.get("mobile");
       return mcqJson(
@@ -102,6 +106,10 @@ async function save(request: Request, editing: boolean) {
     if (denied) return denied;
     const body = await request.json().catch(() => null);
     const params = new URL(request.url).searchParams;
+    if (params.get("contacts") === "true") {
+      if (!editing) throw new McqExamError(400, "Use PATCH to update a student.");
+      return mcqJson(await updateMcqStudent(body));
+    }
     if (params.get("move") === "true") {
       if (!editing) throw new McqExamError(400, "Use PATCH to move an assessment.");
       return mcqJson(await moveMcqExam(body?.id, body?.from, body?.to));

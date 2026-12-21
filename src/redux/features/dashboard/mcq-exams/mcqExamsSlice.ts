@@ -25,6 +25,8 @@ import type {
   McqResult,
   McqResultFilters,
   McqResultsPage,
+  McqStudentContact,
+  McqStudentUpdate,
   McqStudentsPage,
   McqStudentReport,
 } from "@/lib/dashboard/mcq-exams";
@@ -393,6 +395,17 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
         }
       },
     }),
+    getMcqStudentContacts: build.query<
+      { items: McqStudentContact[]; total: number; page: number },
+      { page: number; q?: string }
+    >({
+      query: (params) => ({ url: "practice-quiz/v1", params: { ...params, contacts: "true" } }),
+      providesTags: [tag("STUDENTS")],
+    }),
+    updateMcqStudent: build.mutation<McqStudentContact, McqStudentUpdate>({
+      query: (body) => ({ url: "practice-quiz/v1", params: { contacts: "true" }, method: "PATCH", body }),
+      invalidatesTags: [...resultTags, tag("RESULT_DETAILS")],
+    }),
     getMcqStudents: build.query<McqStudentsPage, { page: number; q?: string; sort?: McqNameSort }>({
       query: (params) => ({ url: "practice-quiz/v1", params: { ...params, students: "true" } }),
       providesTags: [tag("STUDENTS"), tag("BATCHES")],
@@ -435,6 +448,8 @@ export const {
   useDeleteMcqExamMutation,
   useDeleteMcqResultMutation,
   useGetMcqStudentsQuery,
+  useGetMcqStudentContactsQuery,
+  useUpdateMcqStudentMutation,
   useGetMcqStudentReportQuery,
   useGetMcqResultsQuery,
   useGetMcqResultQuery,

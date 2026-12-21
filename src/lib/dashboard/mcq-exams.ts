@@ -30,6 +30,7 @@ export const mcqDashboardPaths = {
   workbook: `${quizHome}/${MCQ_TYPES.workbook.path}`,
   results: `${quizHome}/result`,
   students: `${quizHome}/students`,
+  settings: `${quizHome}/settings`,
 } as const;
 
 export const mcqSections = [
@@ -38,6 +39,7 @@ export const mcqSections = [
   ...MCQ_KINDS.map((id) => ({ id, label: MCQ_TYPES[id].title })),
   { id: "results", label: "Result" },
   { id: "students", label: "Students" },
+  { id: "settings", label: "Settings" },
 ] as const;
 
 export type McqNameSort = "recent" | "name-asc" | "name-desc";
@@ -140,6 +142,8 @@ export type McqStudentSummary = {
   batches: McqStudentBatchProgress[];
 };
 export type McqStudentsPage = { items: McqStudentSummary[]; total: number; page: number };
+export type McqStudentContact = { mobile: string; name: string; oldMobiles: string[]; shared?: boolean };
+export type McqStudentUpdate = { currentMobile: string; currentName: string; mobile: string; name: string };
 export type McqStudentResult = McqAttemptSummary & { kind: McqExamKind };
 export type McqStudentReport = { mobile: string; name: string; results: McqStudentResult[] };
 export type McqPublicStudentBatch = {
