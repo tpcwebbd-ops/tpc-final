@@ -11,7 +11,7 @@ import { randomUUID } from "crypto";
 import { invalidateDashboardCache, redisKeys } from "@/app/api/lib/redis";
 import { leadRole, normalizeLeadEmail, type LeadActor } from "@/lib/dashboard/leads";
 import {
-  councilorRestrictedPath,
+  billingSidebar,
   councilorPermission,
   dashboardCan,
   dashboardCanEnter,
@@ -146,20 +146,28 @@ export async function getDashboardAccessState(session: SessionUser): Promise<Das
       message: "Your assigned role no longer exists.",
     };
 
-  const sidebars = removeRetiredSidebarDescendants(savedSidebars).map(normalizeQuizSidebar);
+  const sidebars: Sidebar[] = removeRetiredSidebarDescendants(savedSidebars).map(normalizeQuizSidebar);
   const role = savedRole;
   const leadsRole = leadRole(role?.name);
+  // Existing installations may not have imported the billing sidebar yet.
+  if (leadsRole === "admin" && !sidebars.some((item) => item.url === billingSidebar.url)) {
+    sidebars.push({ ...billingSidebar, id: "billing-and-report", parentId: null });
+  }
+  function permissionsFor(sidebar: Sidebar) {
+    const grant = role?.permissions?.[sidebar.id];
+    if (sidebar.url === billingSidebar.url) {
+      if (leadsRole !== "admin" || (grant && !grant.read)) return emptyDashboardPermission;
+      return grant ?? { read: true, create: true, update: true, delete: false };
+    }
+    if (/^\/dashboard\/leads(?:\/|$)/.test(sidebar.url) && !leadsRole) return emptyDashboardPermission;
+    if (leadsRole === "councilor") return councilorPermission(sidebar.url, grant ?? {});
+    return grant ?? {};
+  }
   const sidebarPermissions = sidebars.map((sidebar) => ({
     id: sidebar.id,
     url: sidebar.url,
     parentId: sidebar.parentId,
-    permissions:
-      (/^\/dashboard\/leads(?:\/|$)/.test(sidebar.url) && !leadsRole) ||
-      (leadsRole === "councilor" && councilorRestrictedPath(sidebar.url))
-        ? emptyDashboardPermission
-        : leadsRole === "councilor"
-          ? councilorPermission(sidebar.url, role?.permissions?.[sidebar.id] ?? {})
-          : (role?.permissions?.[sidebar.id] ?? {}),
+    permissions: permissionsFor(sidebar),
   }));
   // A role can reach a dashboard area when it has at least one operation on
   // that sidebar entry. The sidebar API uses these IDs to render only the
@@ -237,6 +245,7 @@ function apiResourcePaths(pathname: string, method: string): string[] | null {
     coupons: ["/dashboard/coupon"],
     courses: ["/dashboard/course"],
     mcq: ["/dashboard/quiz"],
+    "billing-and-report": [billingSidebar.url],
     "practice-quiz": ["/dashboard/quiz"],
     "my-course": ["/dashboard/my-course"],
     students: ["/dashboard/students"],
@@ -305,6 +314,15 @@ async function authorizeDashboardRequestWithState(state: DashboardAccessState, p
 
 export async function authorizeDashboardRequest(session: SessionUser, pathname: string, method: string) {
   const state = await getDashboardAccessState(session);
+  if (/^\/(?:api\/)?dashboard\/billing-and-report(?:\/|$)/.test(pathname)) {
+    // Billing stays private even when general dashboard authorization is disabled for setup.
+    if (
+      leadRole(state.roleName) !== "admin" ||
+      !dashboardCan({ ...state, bypassed: false }, billingSidebar.url, "read")
+    )
+      return { allowed: false, state: { ...state, message: "Billing requires an Admin role with read access." } };
+    return authorizeDashboardRequestWithState({ ...state, bypassed: false }, pathname, method);
+  }
   if (/^\/(?:api\/)?dashboard\/leads(?:\/|$)/.test(pathname)) {
     const actor = await getLeadsActor(session, state);
     if (!actor)

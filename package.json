@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test:leads": "node scripts/test-leads.cjs",
     "test:dashboard-authorization": "node scripts/test-dashboard-authorization.cjs",
+    "test:billing": "node scripts/test-billing.mjs",
     "test:course-exams": "node scripts/test-course-exams.cjs",
     "test:mcq-exams": "node scripts/test-mcq-exams.cjs",
     "test:mcq-cache": "node scripts/test-mcq-cache.cjs",

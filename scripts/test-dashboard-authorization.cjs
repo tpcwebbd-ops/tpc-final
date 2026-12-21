@@ -161,6 +161,39 @@ function assign(flag, name, grants = {}) {
     assign("true", "Student", { profile: { read: true, update: true } });
     assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/profile/v1", "PATCH")).allowed, true);
   });
+  await check("Billing is Admin-only and available before the sidebar import", async () => {
+    const page = "/dashboard/billing-and-report";
+    const api = "/api/dashboard/billing-and-report/v1";
+    assert.equal(auth.isKnownDashboardApiResource(api), true);
+    for (const flag of ["true", "false"]) {
+      assign(flag, "Admin");
+      assert.equal((await auth.authorizeDashboardRequest(session, page, "GET")).allowed, true);
+      for (const method of ["GET", "POST", "PATCH"]) {
+        assert.equal((await auth.authorizeDashboardRequest(session, api, method)).allowed, true);
+      }
+      assert.equal((await (await navigation()).json()).items.filter((item) => item.url === page).length, 1);
+      access.blocked = true;
+      assert.equal((await auth.authorizeDashboardRequest(session, api, "GET")).allowed, false);
+      rows.push({ id: "billing", url: page, parentId: null });
+      sidebarCache.clear();
+      try {
+        assign(flag, "Admin", { billing: { read: true, create: true, update: false } });
+        assert.deepEqual(sidebarIds(await (await navigation()).json()), ["billing"]);
+        assert.equal((await auth.authorizeDashboardRequest(session, api, "PATCH")).allowed, false);
+        for (const name of ["Student", "Councilor", "Developer"]) {
+          assign(flag, name, { billing: full, practicequiz: full, profile: full });
+          assert.equal((await auth.authorizeDashboardRequest(session, page, "GET")).allowed, false);
+          assert.equal(sidebarIds(await (await navigation()).json()).includes("billing"), false);
+          for (const method of ["GET", "POST", "PATCH"]) {
+            assert.equal((await auth.authorizeDashboardRequest(session, api, method)).allowed, false);
+          }
+        }
+      } finally {
+        rows.pop();
+        sidebarCache.clear();
+      }
+    }
+  });
   await check("Quiz has independent page and API permissions", async () => {
     assign("true", "Editor", { courses: full });
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/quiz", "GET")).allowed, false);

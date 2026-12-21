@@ -13,7 +13,7 @@ import {
   getDashboardAccessState,
   getLeadsActor,
 } from "@/app/api/lib/dashboard-authorization";
-import { dashboardCanEnter } from "@/lib/dashboard/permissions";
+import { billingSidebar, dashboardCanEnter } from "@/lib/dashboard/permissions";
 import type { SidebarItem } from "@/lib/models/auth";
 import { addSidebar, listSidebars } from "@/lib/services/sidebars";
 async function access(request: Request) {
@@ -32,6 +32,20 @@ export async function GET(request: Request) {
   if (includeInventory && !dashboardCanEnter(authorization, "/dashboard/developer/sidebar"))
     return Response.json({ error: "You cannot manage sidebar items." }, { status: 403 });
   const sidebars = await listSidebars(authorization.allowedSidebarIds, includeInventory);
+  if (
+    !includeInventory &&
+    authorization.allowedSidebarIds.includes("billing-and-report") &&
+    !sidebars.items.some((item) => item.url === billingSidebar.url)
+  ) {
+    sidebars.items.push({
+      ...billingSidebar,
+      id: "billing-and-report",
+      parentId: null,
+      position: sidebars.items.length,
+      createdAt: null,
+      updatedAt: null,
+    });
+  }
   return Response.json(
     {
       ...sidebars,

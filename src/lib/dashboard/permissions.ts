@@ -9,6 +9,11 @@
 import { isRetiredDashboardRoute } from "@/lib/dashboard/retired-routes";
 
 export type DashboardOperation = "read" | "create" | "update" | "delete";
+export const billingSidebar = {
+  name: "Billing and Report",
+  url: "/dashboard/billing-and-report",
+  icon: "CreditCard",
+};
 export type DashboardPermission = Record<DashboardOperation, boolean>;
 export type DashboardPermissions = {
   bypassed: boolean;
