@@ -44,7 +44,6 @@ export function dashboardPaths(path: string) {
   const parents = [
     "/dashboard/admin/menu",
     "/dashboard/admin/pages",
-    "/dashboard/course",
     "/dashboard/leads",
     "/dashboard/profile",
     "/dashboard/quiz",
@@ -65,7 +64,7 @@ export function dashboardCan(state: DashboardPermissions | undefined, path: stri
 }
 
 export function dashboardCanEnter(state: DashboardPermissions | undefined, path: string) {
-  if (!state || state.blocked) return false;
+  if (!state || state.blocked || isRetiredDashboardRoute(path)) return false;
   if (state.bypassed) return true;
   if (
     ["read", "create", "update", "delete"].some((operation) =>

@@ -6,7 +6,13 @@
 |-----------------------------------------
 */
 
-const retiredDashboardRoutePrefixes = ["/dashboard/products", "/dashboard/orders"] as const;
+const retiredDashboardRoutePrefixes = [
+  "/dashboard/products",
+  "/dashboard/orders",
+  "/dashboard/students",
+  "/dashboard/course",
+  "/dashboard/my-course",
+] as const;
 
 export function isRetiredDashboardRoute(value: string) {
   let pathname = value.trim().split(/[?#]/, 1)[0] ?? "";

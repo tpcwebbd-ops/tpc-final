@@ -243,12 +243,9 @@ function apiResourcePaths(pathname: string, method: string): string[] | null {
     tracking: ["/dashboard/admin/tracking"],
     categories: ["/dashboard/category"],
     coupons: ["/dashboard/coupon"],
-    courses: ["/dashboard/course"],
     mcq: ["/dashboard/quiz"],
     "billing-and-report": [billingSidebar.url],
     "practice-quiz": ["/dashboard/quiz"],
-    "my-course": ["/dashboard/my-course"],
-    students: ["/dashboard/students"],
     navigation: ["/dashboard/developer/navigation"],
     leads: [
       "/dashboard/leads",
@@ -282,6 +279,8 @@ async function authorizeDashboardRequestWithState(state: DashboardAccessState, p
   if (state.blocked) return { allowed: false, state };
   if (isRetiredDashboardRoute(pathname))
     return { allowed: false, state: { ...state, message: "This dashboard area is no longer available." } };
+  const apiPaths = pathname.startsWith("/api/dashboard/") ? apiResourcePaths(pathname, method) : undefined;
+  if (apiPaths === null) return { allowed: false, state: { ...state, message: "Unknown dashboard API resource." } };
   if (state.bypassed) return { allowed: true, state };
 
   // The dashboard home is not an editable sidebar row. Any database role with
@@ -294,8 +293,6 @@ async function authorizeDashboardRequestWithState(state: DashboardAccessState, p
     };
   }
 
-  const apiPaths = pathname.startsWith("/api/dashboard/") ? apiResourcePaths(pathname, method) : undefined;
-  if (apiPaths === null) return { allowed: false, state: { ...state, message: "Unknown dashboard API resource." } };
   const paths = apiPaths ?? [pathname];
   if (!paths.length) return { allowed: true, state };
 

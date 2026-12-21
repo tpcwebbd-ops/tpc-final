@@ -29,8 +29,7 @@ const leads = load("src/lib/dashboard/leads.ts", { "./permissions": permissions 
 const rows = [
   { id: "admin", url: "/dashboard/admin", parentId: null },
   { id: "role", url: "/dashboard/admin/role", parentId: "admin" },
-  { id: "courses", url: "/dashboard/course", parentId: null },
-  { id: "mycourses", url: "/dashboard/my-course", parentId: null },
+  { id: "media", url: "/dashboard/media", parentId: null },
   { id: "practicequiz", url: "/dashboard/quiz", parentId: null },
   { id: "profile", url: "/dashboard/profile", parentId: null },
   { id: "leads", url: "/dashboard/leads", parentId: null },
@@ -110,7 +109,7 @@ function assign(flag, name, grants = {}) {
     assign("false", "Developer");
     assert.equal((await auth.getDashboardAccessState(session)).roleName, "Developer");
     for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
-      assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/courses/v1", method)).allowed, true);
+      assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/media/v1", method)).allowed, true);
       assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/leads/customers", method)).allowed, true);
     }
   });
@@ -140,12 +139,12 @@ function assign(flag, name, grants = {}) {
   });
   await check("create-only pages and parent navigation do not grant read API access", async () => {
     assign("true", "Editor", {
-      courses: { ...permissions.emptyDashboardPermission, create: true },
+      media: { ...permissions.emptyDashboardPermission, create: true },
       role: { ...permissions.emptyDashboardPermission, read: true },
     });
-    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/course", "GET")).allowed, true);
-    assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/courses/v1", "GET")).allowed, false);
-    assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/courses/v1", "POST")).allowed, true);
+    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/media", "GET")).allowed, true);
+    assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/media/v1", "GET")).allowed, false);
+    assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/media/v1", "POST")).allowed, true);
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/admin", "GET")).allowed, true);
     assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/access/v1", "GET")).allowed, false);
   });
@@ -195,7 +194,7 @@ function assign(flag, name, grants = {}) {
     }
   });
   await check("Quiz has independent page and API permissions", async () => {
-    assign("true", "Editor", { courses: full });
+    assign("true", "Editor", { media: full });
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/quiz", "GET")).allowed, false);
     for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/practice-quiz/v1", method)).allowed, false);
@@ -238,26 +237,44 @@ function assign(flag, name, grants = {}) {
       sidebarCache.clear();
     }
   });
-  await check("student exam access does not grant staff results or allowance approval", async () => {
-    assign("true", "Student", { mycourses: full });
-    for (const method of ["GET", "POST"]) {
-      assert.equal(
-        (await auth.authorizeDashboardRequest(session, "/api/dashboard/my-course/v1/exams", method)).allowed,
-        true,
-      );
-    }
-    for (const method of ["GET", "PATCH"]) {
-      assert.equal(
-        (await auth.authorizeDashboardRequest(session, "/api/dashboard/courses/v1/exams", method)).allowed,
-        false,
-      );
-    }
-    assign("true", "Admin", { courses: full });
-    for (const method of ["GET", "PATCH"]) {
-      assert.equal(
-        (await auth.authorizeDashboardRequest(session, "/api/dashboard/courses/v1/exams", method)).allowed,
-        true,
-      );
+  await check("retired course and student routes stay unavailable with old sidebar grants", async () => {
+    const retired = [
+      { id: "courses", url: "/dashboard/course", parentId: null },
+      { id: "mycourses", url: "/dashboard/my-course", parentId: null },
+      { id: "students", url: "/dashboard/students", parentId: null },
+      { id: "child", url: "/dashboard/custom-child", parentId: "courses" },
+    ];
+    const grants = Object.fromEntries(retired.map(({ id }) => [id, full]));
+    rows.push(...retired);
+    sidebarCache.clear();
+    try {
+      for (const flag of ["true", "false"]) {
+        assign(flag, "Editor", { ...grants, practicequiz: full });
+        const body = await (await navigation()).json();
+        assert.deepEqual(sidebarIds(body), ["practicequiz"]);
+        assert.equal(permissions.dashboardCanEnter(body.access, "/dashboard/quiz/students"), true);
+        for (const path of [
+          "/dashboard/course",
+          "/dashboard/course/edit",
+          "/dashboard/course/mcq",
+          "/dashboard/my-course",
+          "/dashboard/students",
+        ]) {
+          assert.equal(permissions.dashboardCanEnter(body.access, path), false);
+          assert.equal((await auth.authorizeDashboardRequest(session, path, "GET")).allowed, false);
+          assert.equal((await sidebarService.addSidebar({ url: path })).kind, "invalid-route");
+        }
+        for (const resource of ["students", "courses", "my-course"]) {
+          const api = `/api/dashboard/${resource}/v1`;
+          assert.equal(auth.isKnownDashboardApiResource(api), false);
+          for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
+            assert.equal((await auth.authorizeDashboardRequest(session, api, method)).allowed, false);
+          }
+        }
+      }
+    } finally {
+      rows.splice(-retired.length);
+      sidebarCache.clear();
     }
   });
   await check("Councilor cannot manage roles or access even with stale administrative grants", async () => {
@@ -284,36 +301,36 @@ function assign(flag, name, grants = {}) {
     async () => {
       for (const flag of ["false", "true"]) {
         assign(flag, "Learning editor", {
-          courses: { ...permissions.emptyDashboardPermission, create: true },
+          media: { ...permissions.emptyDashboardPermission, create: true },
           role: { ...permissions.emptyDashboardPermission, read: true },
         });
         const response = await navigation();
         assert.equal(response.status, 200);
         assert.equal(response.headers.get("Cache-Control"), "private, no-store");
         const body = await response.json();
-        assert.deepEqual(sidebarIds(body), ["admin", "courses", "role"]);
+        assert.deepEqual(sidebarIds(body), ["admin", "media", "role"]);
         assert.equal(body.roleName, "Learning editor");
         assert.equal(body.navigationAccess.bypassed, false);
-        assert.equal(permissions.dashboardCan(body.navigationAccess, "/dashboard/course", "read"), false);
-        assert.equal(permissions.dashboardCan(body.access, "/dashboard/course", "read"), flag === "false");
+        assert.equal(permissions.dashboardCan(body.navigationAccess, "/dashboard/media", "read"), false);
+        assert.equal(permissions.dashboardCan(body.access, "/dashboard/media", "read"), flag === "false");
       }
     },
   );
   await check("saved user-role permissions are respected without request-time database writes", async () => {
     for (const flag of ["false", "true"]) {
-      assign(flag, "user", { courses: full });
-      assert.deepEqual(sidebarIds(await (await navigation()).json()), ["courses"]);
-      assert.deepEqual(role.permissions, { courses: full });
+      assign(flag, "user", { media: full });
+      assert.deepEqual(sidebarIds(await (await navigation()).json()), ["media"]);
+      assert.deepEqual(role.permissions, { media: full });
     }
   });
   await check("role edits and renames update navigation while the shared sidebar inventory stays cached", async () => {
-    assign("true", "Student", { mycourses: full });
-    assert.deepEqual(sidebarIds(await (await navigation()).json()), ["mycourses"]);
-    role.permissions = { courses: full };
-    role.name = "Course assistant";
+    assign("true", "Student", { profile: full });
+    assert.deepEqual(sidebarIds(await (await navigation()).json()), ["profile"]);
+    role.permissions = { media: full };
+    role.name = "Media assistant";
     const body = await (await navigation()).json();
-    assert.deepEqual(sidebarIds(body), ["courses"]);
-    assert.equal(body.roleName, "Course assistant");
+    assert.deepEqual(sidebarIds(body), ["media"]);
+    assert.equal(body.roleName, "Media assistant");
     assign("true", "Another custom role", { role: full });
     assert.deepEqual(sidebarIds(await (await navigation()).json()), ["admin", "role"]);
   });
@@ -329,16 +346,16 @@ function assign(flag, name, grants = {}) {
     assert.deepEqual(sidebarIds(await (await navigation()).json()), []);
   });
   await check("full sidebar inventory is isolated from navigation and requires management access", async () => {
-    assign("true", "Student", { mycourses: full });
+    assign("true", "Student", { profile: full });
     assert.equal((await navigation("?scope=all")).status, 403);
     assign("true", "Navigation editor", { sidebar: { ...permissions.emptyDashboardPermission, update: true } });
     const inventory = await navigation("?scope=all");
     assert.equal(inventory.status, 200);
     assert.deepEqual(sidebarIds(await inventory.json()), rows.map((row) => row.id).sort());
     assert.deepEqual(sidebarIds(await (await navigation()).json()), ["developer", "sidebar"]);
-    assign("false", "Student", { mycourses: full });
+    assign("false", "Student", { profile: full });
     assert.equal((await navigation("?scope=all")).status, 200);
-    assert.deepEqual(sidebarIds(await (await navigation()).json()), ["mycourses"]);
+    assert.deepEqual(sidebarIds(await (await navigation()).json()), ["profile"]);
   });
   await check("sidebar API rejects anonymous and blocked sessions, including inventory requests", async () => {
     signedIn = null;
