@@ -6,12 +6,18 @@
 |-----------------------------------------
 */
 
-import type { McqPublicExam, McqStudentState } from "@/lib/dashboard/mcq-exams";
+import type { McqPublicExam, McqRegistrationResult, McqStudentState } from "@/lib/dashboard/mcq-exams";
 import { apiSlice } from "@/redux/api/apiSlice";
 
 type ExamKey = { slug: string; batchCode?: string };
 type StudentAction = ExamKey & { body: Record<string, unknown> };
 const url = ({ slug }: ExamKey) => `../mcq/${encodeURIComponent(slug)}`;
+const post = ({ body, ...key }: StudentAction) => ({
+  url: url(key),
+  params: key.batchCode ? { batch: key.batchCode } : undefined,
+  method: "POST",
+  body,
+});
 
 const studentApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
@@ -49,15 +55,9 @@ const studentApi = apiSlice.injectEndpoints({
       // The session is private and can change in another tab; don't reuse it after leaving the page.
       keepUnusedDataFor: 0,
     }),
-    updatePublicMcq: build.mutation<McqStudentState, StudentAction>({
-      query: ({ body, ...key }) => ({
-        url: url(key),
-        params: key.batchCode ? { batch: key.batchCode } : undefined,
-        method: "POST",
-        body,
-      }),
-    }),
+    startPublicMcq: build.mutation<McqRegistrationResult, StudentAction>({ query: post }),
+    updatePublicMcq: build.mutation<McqStudentState, StudentAction>({ query: post }),
   }),
 });
 
-export const { useGetPublicMcqQuery, useUpdatePublicMcqMutation } = studentApi;
+export const { useGetPublicMcqQuery, useStartPublicMcqMutation, useUpdatePublicMcqMutation } = studentApi;

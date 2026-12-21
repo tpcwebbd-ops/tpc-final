@@ -47,10 +47,13 @@ export default function McqResultView({ result, detail }: { result: McqResult; d
         <div>
           <dt className="text-sm text-stone-500">Student</dt>
           <dd className="mt-1 break-words font-semibold">{result.studentName}</dd>
+          {result.studentId && result.mobile && (
+            <dd className="mt-1 text-sm tabular-nums">Student ID {result.studentId}</dd>
+          )}
         </div>
         <div>
-          <dt className="text-sm text-stone-500">Mobile number</dt>
-          <dd className="mt-1 font-semibold">{result.mobile}</dd>
+          <dt className="text-sm text-stone-500">{result.mobile ? "Mobile number" : "Student ID"}</dt>
+          <dd className="mt-1 font-semibold">{result.mobile || result.studentId}</dd>
         </div>
         <div>
           <dt className="text-sm text-stone-500">Marks obtained</dt>

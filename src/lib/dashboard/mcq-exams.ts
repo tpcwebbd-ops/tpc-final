@@ -96,12 +96,14 @@ export type McqAttemptSummary = {
   batchTitle?: string | null;
 };
 export type McqResult = McqAttemptSummary & {
+  studentId?: string;
   questions: McqQuestion[];
   answers: number[];
   questionTimesMs: number[];
 };
 export type McqActiveAttempt = {
   id: string;
+  studentId?: string;
   studentName: string;
   mobile: string;
   attemptNumber: number;
@@ -117,6 +119,8 @@ export type McqActiveAttempt = {
 };
 export type McqStudentState =
   { status: "in-progress"; attempt: McqActiveAttempt } | { status: "submitted"; result: McqResult };
+export type McqNamePrompt = { status: "name-required"; reason: "new" | "shared" | "unknown-id" };
+export type McqRegistrationResult = McqStudentState | McqNamePrompt;
 export type McqPublicExam = {
   kind: McqExamKind;
   questions: Omit<McqQuestion, "correctOptionIndex">[];

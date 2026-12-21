@@ -230,6 +230,6 @@ function QuizLink({ quiz, report, label }: {
   label: string;
 }) {
   return <a href={quiz.url} className="secondary-button w-fit max-w-full whitespace-normal break-words" onClick={() => {
-    try { sessionStorage.setItem("mcq-result-prefill", JSON.stringify({ path: quiz.url, name: report.name, mobile: report.mobile })); } catch { /* Registration remains available without prefill. */ }
+    try { sessionStorage.setItem("mcq-result-prefill", JSON.stringify({ path: quiz.url, mobile: report.mobile })); } catch { /* Registration remains available without prefill. */ }
   }}>{label}</a>;
 }

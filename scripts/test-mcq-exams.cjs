@@ -267,6 +267,8 @@ const exams = collection(),
   accounts = collection(),
   attempts = collection(),
   profiles = collection(),
+  studentIds = collection(),
+  users = collection(),
   codeCounters = collection(),
   shareAliases = collection(),
   batchLinks = collection();
@@ -284,6 +286,7 @@ shareAliases.insertOne = async (row) => {
 };
 const service = load("src/lib/services/mcq-exams.ts", {
   "server-only": {},
+  "@/lib/models/auth": { usersCollection: () => users },
   "@/lib/dashboard/mcq-exams": rules,
   "@/lib/models/mcq-exams": {
     ensureMcqIndexes: async () => {},
@@ -292,12 +295,13 @@ const service = load("src/lib/services/mcq-exams.ts", {
     mcqAccountsCollection: () => accounts,
     mcqAttemptsCollection: () => attempts,
     mcqStudentProfilesCollection: () => profiles,
+    mcqStudentIdsCollection: () => studentIds,
     withMcqTransaction: async (work) => {
-      const snapshot = clone([profiles.rows, attempts.rows, accounts.rows]);
+      const snapshot = clone([profiles.rows, attempts.rows, accounts.rows, studentIds.rows]);
       try {
         return await work({});
       } catch (error) {
-        [profiles.rows, attempts.rows, accounts.rows] = snapshot;
+        [profiles.rows, attempts.rows, accounts.rows, studentIds.rows] = snapshot;
         throw error;
       }
     },
@@ -2140,6 +2144,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     const studentExam = load("src/components/mcq/McqStudentExam.tsx", {
       "@/redux/features/dashboard/mcq-exams/mcqStudentApi": {
         useGetPublicMcqQuery: () => ({ data: exam }),
+        useStartPublicMcqMutation: () => [null, {}],
         useUpdatePublicMcqMutation: () => [null, {}],
       },
       "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
@@ -2191,6 +2196,12 @@ async function finish(exam, token, registration = register(), batchCode) {
       ]) {
         exam.state = state;
         const html = renderToStaticMarkup(await route.default(props));
+        if (!state) {
+          assert.match(html, /Mobile number or student ID/);
+          assert.equal((html.match(/<input /g) ?? []).length, 1);
+          assert.doesNotMatch(html, /autoComplete="name"/i);
+          assert.match(html, /Continue/);
+        }
         assert.equal((html.match(/>Vocabulary Review<\/h[12]>/g) ?? []).length, 1);
         assert.doesNotMatch(html, /Work Book Quiz|Word Book Quiz \d+|Practice Quiz \d+|Monthly Test \d+/i);
       }
@@ -2728,6 +2739,74 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal(result.score, first.score);
     assert.equal((await service.getMcqStudentReport(taken)).name, "Other");
     assert.deepEqual((await edit(current, original)).oldMobiles, [current, second]);
+  });
+  await check("number-first registration asks for a missing name without a reservation and reuses a stable student ID", async () => {
+    const batch = await service.saveMcqBatch({ title: "Registration" });
+    const code = (await service.mcqBatchOptions()).find((row) => row.id === batch.id).shortCode;
+    const quiz = await service.saveMcqExam({ ...input(1, 2), kind: "workbook", batchId: batch.id });
+    const mobile = "01988776001";
+    const first = { identifier: mobile, attemptId: randomUUID() };
+    const start = (body, token = "new") => service.startMcqExam(quiz.slug, token, body, code);
+    const before = [accounts.rows.length, attempts.rows.length, profiles.rows.length, studentIds.rows.length];
+    assert.deepEqual(await start(first), { status: "name-required", reason: "new" });
+    assert.deepEqual(await start({ ...first, identifier: "999999" }), { status: "name-required", reason: "unknown-id" });
+    await assert.rejects(() => start({ ...first, identifier: "bad" }), { status: 400 });
+    assert.deepEqual([accounts.rows.length, attempts.rows.length, profiles.rows.length, studentIds.rows.length], before);
+    const one = await start({ ...first, name: "  Mira  " });
+    const id = one.attempt.studentId;
+    assert.equal(studentIds.rows[0]._id, "270001");
+    assert.match(id, /^\d{6}$/);
+    assert.equal(one.attempt.studentName, "Mira");
+    assert.equal((await start(first)).attempt.id, one.attempt.id);
+    await finish(quiz, "new", { ...first, name: "Mira" }, code);
+    const again = { identifier: id, attemptId: randomUUID() };
+    const byId = await start(again, "id-session");
+    assert.equal(byId.attempt.studentName, "Mira");
+    assert.equal(byId.attempt.attemptNumber, 2);
+    assert.equal(byId.attempt.studentId, id);
+    assert.ok(!JSON.stringify(byId).includes(mobile));
+    const result = await finish(quiz, "id-session", again, code);
+    assert.equal(result.studentId, id);
+    assert.ok(!JSON.stringify(result).includes(mobile));
+    assert.ok(!JSON.stringify(await service.publicMcqExam(quiz.slug, "id-session", code)).includes(mobile));
+    assert.equal((await service.getMcqStudentReport(mobile)).results.length, 2);
+    await assert.rejects(() => start({ identifier: mobile, attemptId: randomUUID() }, "over"), { status: 403 });
+    const next = await service.saveMcqExam({ ...input(1), kind: "monthly", batchId: batch.id });
+    const known = await finish(next, "phone", { identifier: "+88" + mobile, attemptId: randomUUID() }, code);
+    assert.equal(known.studentId, id);
+    assert.equal(known.studentName, "Mira");
+    const updated = "01988776002";
+    await service.updateMcqStudent({ currentMobile: mobile, currentName: "Mira", mobile: updated, name: "Mira Ali" });
+    await assert.rejects(() => service.startMcqExam(next.slug, "old", { identifier: mobile, attemptId: randomUUID() }, code), { status: 409 });
+    const renamed = await finish(next, "renamed", { identifier: id, attemptId: randomUUID() }, code);
+    assert.equal(renamed.studentName, "Mira Ali");
+    assert.equal((await service.getMcqStudentReport(updated)).results.length, 4);
+  });
+  await check("registration resolves legacy and registered names and disambiguates a shared number privately", async () => {
+    const quiz = await service.saveMcqExam(input(1, 5));
+    const shared = "01988776003";
+    const registerBy = (identifier, name) => ({ identifier, name, attemptId: randomUUID() });
+    const first = await finish(quiz, "legacy-one", register(shared, "Nira"));
+    await finish(quiz, "legacy-two", register(shared, "Rita"));
+    assert.deepEqual(await service.startMcqExam(quiz.slug, "family", registerBy(shared)), {
+      status: "name-required", reason: "shared",
+    });
+    await assert.rejects(() => service.startMcqExam(quiz.slug, "family", registerBy(shared, "Wrong")), { status: 400 });
+    const selected = await finish(quiz, "family", registerBy(shared, "rita"));
+    assert.equal(selected.studentName, "Rita");
+    assert.notEqual(selected.studentId, first.studentId);
+    const direct = await finish(quiz, "family-two", registerBy(first.studentId));
+    assert.equal(direct.studentName, "Nira");
+    await service.updateMcqStudent({ currentMobile: shared, currentName: "Rita", mobile: "01988776004", name: "Rita B" });
+    assert.equal((await finish(quiz, "moved", registerBy(selected.studentId))).studentName, "Rita B");
+    const accountPhone = "01988776005";
+    users.rows.push({ mobileNumber: "+88" + accountPhone, name: "Already registered" });
+    assert.equal((await finish(quiz, "account", registerBy(accountPhone))).studentName, "Already registered");
+    const legacy = "01988776006";
+    await finish(quiz, "old-student", register(legacy, "Existing student"));
+    await studentIds.deleteOne({ mobile: legacy });
+    await profiles.deleteOne({ numbers: legacy });
+    assert.equal((await finish(quiz, "old-student-2", registerBy(legacy))).studentName, "Existing student");
   });
   console.log(`Public MCQ exams: ${passed} scenarios passed, without live database writes.`);
 })()

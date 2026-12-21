@@ -16,9 +16,14 @@ import {
   mcqDuration,
   mcqQuestionMarks,
   type McqActiveAttempt,
+  type McqNamePrompt,
   type McqStudentState,
 } from "@/lib/dashboard/mcq-exams";
-import { useGetPublicMcqQuery, useUpdatePublicMcqMutation } from "@/redux/features/dashboard/mcq-exams/mcqStudentApi";
+import {
+  useGetPublicMcqQuery,
+  useStartPublicMcqMutation,
+  useUpdatePublicMcqMutation,
+} from "@/redux/features/dashboard/mcq-exams/mcqStudentApi";
 
 import { mcqApiError } from "./mcq-ui";
 import McqResultView from "./McqResultView";
@@ -29,7 +34,11 @@ type Draft = { answers: number[]; times: number[]; questionStartedAt: number };
 const subscribeToPrefill = () => () => {};
 const noPrefill = () => null;
 function readPrefill() {
-  try { return sessionStorage.getItem("mcq-result-prefill"); } catch { return null; }
+  try {
+    return sessionStorage.getItem("mcq-result-prefill");
+  } catch {
+    return null;
+  }
 }
 
 export default function McqStudentExam({ slug, batchCode }: ExamKey) {
@@ -39,12 +48,14 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
   const [registerAgain, setRegisterAgain] = useState(false);
   const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
   const storedPrefill = useSyncExternalStore(subscribeToPrefill, readPrefill, noPrefill);
-  let prefill: { path: string; name: string; mobile: string } | null = null;
+  let prefill: { path: string; mobile: string } | null = null;
   try {
     const value = storedPrefill ? JSON.parse(storedPrefill) : null;
     const path = `/mcq/${encodeURIComponent(slug)}?batch=${encodeURIComponent(batchCode ?? "")}`;
-    if (value && value.path === path && typeof value.name === "string" && typeof value.mobile === "string") prefill = value;
-  } catch { /* Ignore malformed browser storage. */ }
+    if (value && value.path === path && typeof value.mobile === "string") prefill = value;
+  } catch {
+    /* Ignore malformed browser storage. */
+  }
   useEffect(() => {
     const progress = (event: Event) => setDownloadPercent((event as CustomEvent<number>).detail);
     window.addEventListener("mcq-download-progress", progress);
@@ -99,11 +110,10 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
                   </p>
                 </header>
                 <McqRegistration
-                  key={prefill?.path ?? "registration"}
+                  key={prefill?.path ?? `${slug}:${batchCode ?? ""}`}
                   examKey={key}
                   allowStart={exam.status === "running"}
-                  initialMobile={result?.mobile ?? prefill?.mobile}
-                  initialName={result?.studentName ?? prefill?.name}
+                  initialIdentifier={result?.studentId || result?.mobile || prefill?.mobile}
                   onStarted={(next) => {
                     setState(next);
                     setRegisterAgain(false);
@@ -150,20 +160,19 @@ export default function McqStudentExam({ slug, batchCode }: ExamKey) {
 function McqRegistration({
   examKey,
   allowStart,
-  initialName = "",
-  initialMobile = "",
+  initialIdentifier = "",
   onStarted,
 }: {
   examKey: ExamKey;
   allowStart: boolean;
-  initialName?: string;
-  initialMobile?: string;
+  initialIdentifier?: string;
   onStarted: (state: McqStudentState) => void;
 }) {
-  const [name, setName] = useState(initialName);
-  const [mobile, setMobile] = useState(initialMobile);
+  const [identifier, setIdentifier] = useState(initialIdentifier);
+  const [prompt, setPrompt] = useState<McqNamePrompt["reason"] | null>(null);
+  const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const [update, { isLoading }] = useUpdatePublicMcqMutation();
+  const [start, { isLoading }] = useStartPublicMcqMutation();
   const attemptId = useRef("");
   const inFlight = useRef(false);
   async function submit(event: FormEvent) {
@@ -171,11 +180,23 @@ function McqRegistration({
     if (inFlight.current) return;
     inFlight.current = true;
     setError("");
-    attemptId.current ||= crypto.randomUUID();
     try {
-      onStarted(
-        await update({ ...examKey, body: { action: "start", name, mobile, attemptId: attemptId.current } }).unwrap(),
-      );
+      attemptId.current ||= crypto.randomUUID();
+      const next = await start({
+        ...examKey,
+        body: {
+          action: "start",
+          identifier: identifier.trim(),
+          attemptId: attemptId.current,
+          ...(prompt && { name: name.trim() }),
+        },
+      }).unwrap();
+      if (next.status === "name-required") {
+        setPrompt(next.reason);
+        if (next.reason === "unknown-id") setIdentifier("");
+      } else {
+        onStarted(next);
+      }
     } catch (cause) {
       setError(mcqApiError(cause));
     } finally {
@@ -191,39 +212,81 @@ function McqRegistration({
       </p>
       {allowStart && (
         <fieldset className="space-y-4" disabled={isLoading}>
+          {prompt === "unknown-id" && (
+            <p role="status" className="text-sm text-amber-800">
+              Student ID not found. Enter your mobile number and name to continue.
+            </p>
+          )}
           <label className="block text-sm font-medium">
-            Name
-            <input
-              autoComplete="name"
-              className="input mt-1"
-              maxLength={120}
-              onChange={(event) => {
-                setName(event.target.value);
-                attemptId.current = "";
-              }}
-              required
-              value={name}
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Mobile number
+            {prompt === "unknown-id" ? "Mobile number" : "Mobile number or student ID"}
             <input
               autoComplete="tel"
               className="input mt-1"
               inputMode="tel"
               maxLength={40}
               onChange={(event) => {
-                setMobile(event.target.value);
+                setIdentifier(event.target.value);
+                setError("");
+                if (prompt !== "unknown-id") {
+                  setPrompt(null);
+                  setName("");
+                }
                 attemptId.current = "";
               }}
               required
               type="tel"
-              value={mobile}
+              value={identifier}
             />
           </label>
-          <button className="primary-button" type="submit">
-            {isLoading ? "Starting examination…" : "Start examination"}
-          </button>
+          {prompt && (
+            <>
+              {prompt === "shared" && (
+                <p role="status" className="text-sm text-amber-800">
+                  More than one student uses this number. Enter your registered name or use your student ID.
+                </p>
+              )}
+              <label className="block text-sm font-medium">
+                Name
+                <input
+                  autoFocus={prompt !== "unknown-id"}
+                  autoComplete="name"
+                  className="input mt-1"
+                  maxLength={120}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    setError("");
+                    attemptId.current = "";
+                  }}
+                  required
+                  value={name}
+                />
+              </label>
+            </>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={!identifier.trim() || (!!prompt && !name.trim())}
+            >
+              {isLoading ? "Please wait…" : prompt ? "Start examination" : "Continue"}
+            </button>
+            {prompt === "unknown-id" && (
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => {
+                  setPrompt(null);
+                  setName("");
+                  setIdentifier("");
+                  setError("");
+                  attemptId.current = "";
+                }}
+              >
+                Try another ID
+              </button>
+            )}
+          </div>
         </fieldset>
       )}
       {error && (
@@ -339,6 +402,7 @@ function McqQuestions({
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-stone-600">
           Question {index + 1} of {attempt.questionCount} · {mcqQuestionMarks(question)} marks · {attempt.studentName}
+          {attempt.studentId && <span className="ml-2 font-medium tabular-nums">Student ID {attempt.studentId}</span>}
         </span>
         <span className="text-xs text-stone-500">Attempt {attempt.attemptNumber}</span>
       </div>

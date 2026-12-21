@@ -26,6 +26,9 @@ export type McqStudentProfile = {
   revision?: number;
 };
 export const mcqStudentProfilesCollection = () => database().collection<McqStudentProfile>("mcq_student_profiles");
+// A shared parent number can have a separate student ID for each name.
+export const mcqStudentIdsCollection = () =>
+  database().collection<{ _id: string; mobile: string; name: string }>("mcq_student_ids");
 
 // Older exams have no status; they remain running until explicitly changed.
 export type McqExamDocument = Omit<McqExam, "status" | "batchId"> & {
@@ -52,6 +55,8 @@ export type McqAttemptDocument = {
   batchId?: string | null;
   batchTitle?: string | null;
   studentName: string;
+  studentId?: string;
+  startedWithStudentId?: boolean;
   mobile: string;
   tokenHash: string;
   recoveryHash?: string;
@@ -98,6 +103,7 @@ export function ensureMcqIndexes() {
       mcqAccountsCollection().createIndex({ examId: 1, mobile: 1, batchId: 1 }, { unique: true }),
       mcqAccountsCollection().createIndex({ mobile: 1 }),
       mcqStudentProfilesCollection().createIndex({ numbers: 1 }, { unique: true }),
+      mcqStudentIdsCollection().createIndex({ mobile: 1, name: 1 }, { unique: true }),
       mcqAttemptsCollection().createIndex({ examId: 1, status: 1, submittedAt: -1 }),
       mcqAttemptsCollection().createIndex({ status: 1, submittedAt: -1 }),
       mcqAttemptsCollection().createIndex({ batchId: 1, status: 1, submittedAt: -1 }),

@@ -38,6 +38,7 @@ import {
   type McqPublicStudentBatch,
   type McqQuestionBankPage,
   type McqQuizOption,
+  type McqRegistrationResult,
   type McqResult,
   type McqResultFilters,
   type McqStudentBatchProgress,
@@ -46,6 +47,7 @@ import {
   type McqStudentsPage,
   type McqStudentReport,
 } from "@/lib/dashboard/mcq-exams";
+import { usersCollection, type UserDocument } from "@/lib/models/auth";
 import {
   ensureMcqIndexes,
   mcqAccountsCollection,
@@ -55,6 +57,7 @@ import {
   mcqCodeCountersCollection,
   mcqExamsCollection,
   mcqShareAliasesCollection,
+  mcqStudentIdsCollection,
   mcqStudentProfilesCollection,
   withMcqTransaction,
   type McqAccountDocument,
@@ -324,13 +327,20 @@ function attemptSummary(attempt: McqAttemptDocument): McqAttemptSummary {
 function attemptResult(attempt: McqAttemptDocument): McqResult {
   return {
     ...attemptSummary(attempt),
+    ...(attempt.studentId && { studentId: attempt.studentId }),
     questions: attempt.questions,
     answers: attempt.answers,
     questionTimesMs: attempt.questionTimesMs,
   };
 }
 function studentState(attempt: McqAttemptDocument): McqStudentState {
-  if (attempt.status === "submitted") return { status: "submitted", result: attemptResult(attempt) };
+  // A six-digit ID is enough to enter a quiz, but must not reveal the mobile
+  // number used to access the student's other results.
+  const identity = {
+    mobile: attempt.startedWithStudentId ? "" : attempt.mobile,
+    ...(attempt.studentId && { studentId: attempt.studentId }),
+  };
+  if (attempt.status === "submitted") return { status: "submitted", result: { ...attemptResult(attempt), ...identity } };
   const currentQuestion = attempt.questions[attempt.answeredCount];
   const { id, question, options } = currentQuestion;
   return {
@@ -338,7 +348,7 @@ function studentState(attempt: McqAttemptDocument): McqStudentState {
     attempt: {
       id: attempt._id,
       studentName: attempt.studentName,
-      mobile: attempt.mobile,
+      ...identity,
       attemptNumber: attempt.attemptNumber,
       questionCount: attempt.questions.length,
       totalMarks: mcqTotalMarks(attempt.questions),
@@ -989,24 +999,81 @@ export async function publicMcqExam(
   };
 }
 
+async function quizStudentId(mobile: string, name: string) {
+  const ids = mcqStudentIdsCollection();
+  const existing = await ids.findOne({ mobile, name });
+  if (existing) return existing._id;
+  const counter = await mcqCodeCountersCollection().findOneAndUpdate(
+    { _id: "student" },
+    { $inc: { value: 1 } },
+    { upsert: true, returnDocument: "after" },
+  );
+  if (!counter || counter.value > 729999) throw new McqExamError(503, "No student IDs are available.");
+  const studentId = String(270000 + counter.value);
+  try {
+    await ids.insertOne({ _id: studentId, mobile, name });
+    return studentId;
+  } catch (error) {
+    // Two different quizzes can be started for the same student at once.
+    if (!error || typeof error !== "object" || !("code" in error) || error.code !== 11000) throw error;
+    const assigned = await ids.findOne({ mobile, name });
+    if (!assigned) throw error;
+    return assigned._id;
+  }
+}
+
+async function quizRegistrationNames(mobile: string, profile: McqStudentProfile | null) {
+  if (profile?.name) return [profile.name];
+  const attempts = await mcqAttemptsCollection()
+    .aggregate<{ _id: string }>([{ $match: { mobile } }, { $group: { _id: "$studentName" } }])
+    .toArray();
+  const names = new Set(attempts.map((row) => row._id));
+  const assigned = await mcqStudentIdsCollection().find({ mobile }, { projection: { name: 1 } }).toArray();
+  for (const student of assigned) names.add(student.name);
+  if (!names.size) {
+    const numbers = /^01\d{9}$/.test(mobile) ? [mobile, "88" + mobile, "+88" + mobile, "0088" + mobile] : [mobile];
+    const users = await usersCollection<UserDocument>()
+      .find({ mobileNumber: { $in: numbers } }, { projection: { _id: 0, name: 1 } })
+      .toArray();
+    for (const user of users) {
+      const name = user.name?.trim();
+      if (name && name.length <= 120) names.add(name);
+    }
+  }
+  return [...names];
+}
+
 export async function startMcqExam(
   slug: string,
   tokenHash: string,
   value: unknown,
   batchCode?: string | null,
-): Promise<McqStudentState> {
+): Promise<McqRegistrationResult> {
   const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  const studentName = typeof body.name === "string" ? body.name.trim() : "";
-  const mobile = normalizeMcqMobile(body.mobile);
+  let studentName = typeof body.name === "string" ? body.name.trim() : "";
+  const identifier = body.identifier ?? body.mobile;
+  const digits =
+    typeof identifier === "string" && identifier.length <= 40
+      ? identifier.trim().replace(/[০-৯]/gu, (digit) => String("০১২৩৪৫৬৭৮৯".indexOf(digit)))
+      : "";
+  const byId = /^\d{6}$/.test(digits);
+  const phone = normalizeMcqMobile(digits);
   const id = typeof body.attemptId === "string" ? body.attemptId : "";
   const recoveryKey =
     typeof body.recoveryKey === "string" && /^[a-f0-9]{32}$/.test(body.recoveryKey) ? body.recoveryKey : undefined;
-  if (!studentName || studentName.length > 120 || !mobile || !/^[a-f0-9-]{36}$/i.test(id))
-    throw new McqExamError(400, "Enter your name (up to 120 characters) and a valid mobile number.");
+  if ((!byId && !phone) || !/^[a-f0-9-]{36}$/i.test(id))
+    throw new McqExamError(400, "Enter a valid mobile number or a six-digit student ID.");
+  if (studentName.length > 120) throw new McqExamError(400, "Enter a name of up to 120 characters.");
   const exam = await examBySlug(slug);
   const batch = await batchForExam(exam, batchCode);
   const batchId = batch?.id ?? null;
   await ensureMcqIndexes();
+  const student = byId ? await mcqStudentIdsCollection().findOne({ _id: digits }) : null;
+  const mobile = student?.mobile ?? phone;
+  if (!mobile) {
+    if (exam.status !== "running") throw new McqExamError(403, "This examination is not open.");
+    return { status: "name-required", reason: "unknown-id" };
+  }
   // A repeated registration request returns the same attempt without consuming another slot.
   const previous = await mcqAttemptsCollection().findOne({ _id: id });
   if (previous) {
@@ -1014,6 +1081,7 @@ export async function startMcqExam(
       previous.examId !== exam.id ||
       previous.tokenHash !== tokenHash ||
       previous.mobile !== mobile ||
+      (byId && previous.studentId !== digits) ||
       (previous.batchId ?? null) !== batchId
     )
       throw new McqExamError(409, "Please reload the examination and try again.");
@@ -1028,13 +1096,28 @@ export async function startMcqExam(
     const account = await mcqAccountsCollection().findOne(accountKey);
     if (account?.activeAttemptId) {
       const active = await mcqAttemptsCollection().findOne({ _id: account.activeAttemptId });
-      if (active?.status === "in-progress" && active.tokenHash === tokenHash) return studentState(active);
+      if (active?.status === "in-progress" && active.tokenHash === tokenHash && (!byId || active.studentId === digits))
+        return studentState(active);
     }
     throw new McqExamError(403, "This examination is not currently open for new attempts.");
   }
   const profile = await mcqStudentProfilesCollection().findOne({ numbers: mobile });
   if (profile && profile.numbers[0] !== mobile)
     throw new McqExamError(409, "Use your current mobile number to start the examination.");
+  if (student) {
+    studentName = student.name;
+  } else if (body.identifier !== undefined || !studentName) {
+    const names = await quizRegistrationNames(mobile, profile);
+    if (names.length === 1) studentName = names[0];
+    else if (!studentName) return { status: "name-required", reason: names.length ? "shared" : "new" };
+    else if (names.length > 1 && !names.includes(studentName)) {
+      const matching = names.filter((name) => name.toLowerCase() === studentName.toLowerCase());
+      if (matching.length !== 1)
+        throw new McqExamError(400, "Enter your name as registered for this number, or use your student ID.");
+      studentName = matching[0];
+    }
+  }
+  if (!studentName) throw new McqExamError(400, "Enter your name.");
   try {
     await mcqAccountsCollection().updateOne(
       accountKey,
@@ -1051,6 +1134,8 @@ export async function startMcqExam(
   if (account.activeAttemptId) {
     const active = await mcqAttemptsCollection().findOne({ _id: account.activeAttemptId });
     if (active?.status === "in-progress") {
+      if ((byId && active.studentId !== digits) || (body.identifier !== undefined && active.studentName !== studentName))
+        throw new McqExamError(409, "Another student is taking this quiz on this number. Please try again later.");
       if (active.tokenHash !== tokenHash)
         throw new McqExamError(
           409,
@@ -1130,7 +1215,19 @@ export async function startMcqExam(
     );
     if (!contact || contact.numbers[0] !== mobile)
       throw new McqExamError(409, "Use your current mobile number to start the examination.");
+    if (contact.revision !== profile?.revision)
+      throw new McqExamError(409, "Student details changed. Please enter your details again.");
     if (contact.name) attempt.studentName = contact.name;
+    if (student) {
+      // An administrator may have separated this name from a shared number
+      // while the slot was being reserved. Never recreate the old pairing.
+      const current = await mcqStudentIdsCollection().findOne({ _id: digits, mobile, name: attempt.studentName });
+      if (!current) throw new McqExamError(409, "Student details changed. Please enter your details again.");
+      attempt.studentId = current._id;
+      attempt.startedWithStudentId = true;
+    } else {
+      attempt.studentId = await quizStudentId(mobile, attempt.studentName);
+    }
     await mcqAttemptsCollection().insertOne(attempt);
   } catch (error) {
     // If another identical request inserted the same attempt, keep its reservation.
@@ -1598,9 +1695,19 @@ export async function updateMcqStudent(value: unknown): Promise<McqStudentContac
       } else if (mobile !== currentMobile) {
         await accounts.updateMany(source, { $set: { mobile } }, { session });
       }
+      const studentIds = mcqStudentIdsCollection();
+      const previous = { mobile: currentMobile, name: selectedName };
+      const merged =
+        mobile === currentMobile && name !== selectedName && (await studentIds.findOne({ mobile, name }, exists));
+      if (merged) {
+        // A spelling correction merged two names. Keep the destination ID.
+        await studentIds.deleteOne(previous, { session });
+      } else {
+        await studentIds.updateOne(previous, { $set: { mobile, name } }, { session });
+      }
       await attempts.updateMany(
         { ...source, studentName: selectedName },
-        { $set: { mobile, studentName: name } },
+        { $set: { mobile, studentName: name, ...(merged && { studentId: merged._id }) } },
         { session },
       );
       return { name, mobile, oldMobiles };

@@ -96,7 +96,8 @@ export async function downloadMcqMarksheet(result: McqResult) {
   function flushPage() {
     rule(bottom + 20);
     text(`Result ID: ${result.id}`, margin, bottom + 32, 13, false, palette.muted);
-    text(`Mobile: ${result.mobile} | Attempt ${result.attemptNumber}`, margin, bottom + 53, 13, false, palette.muted);
+    const identity = result.studentId ? `Student ID ${result.studentId}` : `Mobile: ${result.mobile}`;
+    text(`${identity} | Attempt ${result.attemptNumber}`, margin, bottom + 53, 13, false, palette.muted);
     ctx.save();
     ctx.textAlign = "right";
     text(`Page ${page + 1}`, canvas.width - margin, bottom + 41, 14, false, palette.muted);
@@ -131,7 +132,7 @@ export async function downloadMcqMarksheet(result: McqResult) {
   const columns = [
     [
       { label: "STUDENT", value: result.studentName },
-      { label: "MOBILE NUMBER", value: result.mobile },
+      { label: result.mobile ? "MOBILE NUMBER" : "STUDENT ID", value: result.mobile || result.studentId || "" },
     ],
     [
       { label: "COMPLETED (BANGLADESH TIME)", value: mcqDate(result.submittedAt) },

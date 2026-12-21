@@ -66,8 +66,12 @@ export async function POST(request: NextRequest, context: Context) {
     const token = request.cookies.get(cookieName(slug))?.value;
     if (!validToken(token)) return mcqJson({ error: "Your examination session has expired. Reload the page." }, 401);
     const body = await request.json().catch(() => null);
-    if (body?.action === "start")
-      return mcqJson(await startMcqExam(slug, hash(token!), body, request.nextUrl.searchParams.get("batch")));
+    if (body?.action === "start") {
+      const limited = await rateLimitDistributed(request, "public-mcq-registration", 15, 60_000);
+      if (limited) return limited;
+      const registration = { ...body, identifier: body.identifier ?? body.mobile };
+      return mcqJson(await startMcqExam(slug, hash(token!), registration, request.nextUrl.searchParams.get("batch")));
+    }
     if (body?.action === "submit")
       return mcqJson(await submitMcqExam(slug, hash(token!), body, request.nextUrl.searchParams.get("batch")));
     if (body?.action === "recover") {
