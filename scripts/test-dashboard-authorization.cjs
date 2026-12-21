@@ -32,6 +32,7 @@ const rows = [
   { id: "courses", url: "/dashboard/course", parentId: null },
   { id: "mycourses", url: "/dashboard/my-course", parentId: null },
   { id: "practicequiz", url: "/dashboard/quiz", parentId: null },
+  { id: "profile", url: "/dashboard/profile", parentId: null },
   { id: "leads", url: "/dashboard/leads", parentId: null },
   { id: "customers", url: "/dashboard/leads/customers", parentId: "leads" },
   { id: "developer", url: "/dashboard/developer", parentId: null },
@@ -147,6 +148,18 @@ function assign(flag, name, grants = {}) {
     assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/courses/v1", "POST")).allowed, true);
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/admin", "GET")).allowed, true);
     assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/access/v1", "GET")).allowed, false);
+  });
+  await check("Profile sections inherit profile access and keep update permissions separate", async () => {
+    for (const allowed of [false, true]) {
+      assign("true", "Student", { profile: { read: allowed } });
+      for (const section of ["contact", "personal-info", "billing-and-report", "password"]) {
+        assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/profile/${section}`, "GET")).allowed, allowed);
+      }
+      assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/profile/v1", "GET")).allowed, allowed);
+      assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/profile/v1", "PATCH")).allowed, false);
+    }
+    assign("true", "Student", { profile: { read: true, update: true } });
+    assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/profile/v1", "PATCH")).allowed, true);
   });
   await check("Quiz has independent page and API permissions", async () => {
     assign("true", "Editor", { courses: full });

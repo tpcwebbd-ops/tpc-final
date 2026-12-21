@@ -66,6 +66,7 @@ import {
   type McqBatchDocument,
   type McqStudentProfile,
 } from "@/lib/models/mcq-exams";
+import { nextStudentId } from "@/lib/services/student-id";
 
 function shareAliasBase(exam: McqExamDocument): string {
   const { title, prefix } = MCQ_TYPES[exam.kind ?? "practice"];
@@ -1003,13 +1004,8 @@ async function quizStudentId(mobile: string, name: string) {
   const ids = mcqStudentIdsCollection();
   const existing = await ids.findOne({ mobile, name });
   if (existing) return existing._id;
-  const counter = await mcqCodeCountersCollection().findOneAndUpdate(
-    { _id: "student" },
-    { $inc: { value: 1 } },
-    { upsert: true, returnDocument: "after" },
-  );
-  if (!counter || counter.value > 729999) throw new McqExamError(503, "No student IDs are available.");
-  const studentId = String(270000 + counter.value);
+  const studentId = await nextStudentId();
+  if (!studentId) throw new McqExamError(503, "No student IDs are available.");
   try {
     await ids.insertOne({ _id: studentId, mobile, name });
     return studentId;

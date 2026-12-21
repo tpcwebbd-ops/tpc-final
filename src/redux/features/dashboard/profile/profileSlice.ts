@@ -6,20 +6,30 @@
 |-----------------------------------------
 */
 
+import type { Profile, ProfileChanges } from "@/lib/dashboard/profile";
 import { apiSlice } from "@/redux/api/apiSlice";
-
-export type Profile = { name: string; email: string; mobileNumber: string; address: string; bio: string; profilePicture: string; gender: "" | "Male" | "Female" | "Other" };
 
 export const profileApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
-    getProfile: build.query<{ profile: Profile }, void>({ query: () => "profile/v1", providesTags: ["Profile"] }),
-    updateProfile: build.mutation<{ profile: Profile }, Omit<Profile, "email">>({
-      query: (body) => ({ url: "profile/v1", method: "PATCH", body }),
-      async onQueryStarted(body, { dispatch, queryFulfilled }) {
-        const patch = dispatch(profileApi.util.updateQueryData("getProfile", undefined, (draft) => { Object.assign(draft.profile, body); }));
-        try { await queryFulfilled; } catch { patch.undo(); }
+    getProfile: build.query<{ profile: Profile }, string>({
+      query: () => "profile/v1",
+      providesTags: ["Profile"],
+      keepUnusedDataFor: 0,
+    }),
+    updateProfile: build.mutation<{ profile: ProfileChanges }, { userId: string; changes: ProfileChanges }>({
+      query: ({ changes }) => ({ url: "profile/v1", method: "PATCH", body: changes }),
+      async onQueryStarted({ userId }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(
+            profileApi.util.updateQueryData("getProfile", userId, (draft) => {
+              Object.assign(draft.profile, data.profile);
+            }),
+          );
+        } catch {
+          // The form keeps its draft and displays the server error.
+        }
       },
-      invalidatesTags: ["Profile"],
     }),
   }),
 });

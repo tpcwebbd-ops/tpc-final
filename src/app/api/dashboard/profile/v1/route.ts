@@ -9,7 +9,7 @@
 import { rateLimitDistributed } from "@/app/api/lib/api-rate-limit";
 import { auth } from "@/app/api/lib/auth";
 import { authorizeDashboardRequest } from "@/app/api/lib/dashboard-authorization";
-import { getProfile, saveProfile, validGender } from "@/lib/services/profile";
+import { getProfile, parseProfileChanges, saveProfile } from "@/lib/services/profile";
 
 export async function GET(request: Request) {
   const limited = await rateLimitDistributed(request, "dashboard-profile-api", 30, 60_000);
@@ -19,14 +19,9 @@ export async function GET(request: Request) {
   const authorization = await authorizeDashboardRequest(activeSession, "/api/dashboard/profile/v1", "GET");
   if (!authorization.allowed)
     return Response.json({ error: authorization.state.message ?? "Unauthorized." }, { status: 403 });
-  return Response.json({
-    profile: await getProfile(
-      activeSession.user.id,
-      activeSession.user.email,
-      activeSession.user.name,
-      activeSession.user.image,
-    ),
-  });
+  const profile = await getProfile(activeSession.user);
+  if (!profile) return Response.json({ error: "Profile unavailable. Please try again later." }, { status: 503 });
+  return Response.json({ profile }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function PATCH(request: Request) {
@@ -37,30 +32,9 @@ export async function PATCH(request: Request) {
   const authorization = await authorizeDashboardRequest(activeSession, "/api/dashboard/profile/v1", "PATCH");
   if (!authorization.allowed)
     return Response.json({ error: authorization.state.message ?? "Unauthorized." }, { status: 403 });
-  const body = (await request.json().catch(() => null)) as {
-    name?: string;
-    mobileNumber?: string;
-    address?: string;
-    bio?: string;
-    profilePicture?: string;
-    gender?: string;
-  } | null;
-  const name = body?.name?.trim();
-  if (!name) return Response.json({ error: "Name is required." }, { status: 400 });
-  const gender = body?.gender ?? "";
-  if (!validGender(gender)) return Response.json({ error: "Invalid gender." }, { status: 400 });
-  const profilePicture = body?.profilePicture?.trim() ?? "";
-  if (profilePicture && !/^https?:\/\//i.test(profilePicture))
-    return Response.json({ error: "Invalid profile picture." }, { status: 400 });
-  const profile = {
-    name,
-    email: activeSession.user.email,
-    mobileNumber: body?.mobileNumber?.trim() ?? "",
-    address: body?.address?.trim() ?? "",
-    bio: body?.bio?.trim() ?? "",
-    profilePicture,
-    gender,
-  };
-  await saveProfile(activeSession.user.id, activeSession.user.email, profile);
-  return Response.json({ profile });
+  const changes = parseProfileChanges(await request.json().catch(() => null));
+  if (typeof changes === "string") return Response.json({ error: changes }, { status: 400 });
+  const saved = await saveProfile(activeSession.user.id, changes);
+  if (!saved) return Response.json({ error: "Profile not found." }, { status: 404 });
+  return Response.json({ profile: changes });
 }

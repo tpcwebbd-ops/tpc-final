@@ -286,6 +286,10 @@ shareAliases.insertOne = async (row) => {
 };
 const service = load("src/lib/services/mcq-exams.ts", {
   "server-only": {},
+  "@/lib/services/student-id": load("src/lib/services/student-id.ts", {
+    "server-only": {},
+    "@/lib/models/mcq-exams": { mcqCodeCountersCollection: () => codeCounters },
+  }),
   "@/lib/models/auth": { usersCollection: () => users },
   "@/lib/dashboard/mcq-exams": rules,
   "@/lib/models/mcq-exams": {

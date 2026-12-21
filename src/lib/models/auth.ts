@@ -9,6 +9,7 @@ import "server-only";
 
 import { ObjectId, type Document } from "mongodb";
 
+import { profileFieldLimits, type Profile, type ProfileChanges } from "@/lib/dashboard/profile";
 import { database } from "@/lib/db";
 
 export type VerificationUser = { email?: string; emailVerified?: boolean; emailVerificationLastSentAt?: Date };
@@ -316,24 +317,26 @@ export const clearSidebarPermissions = (ids: string[]) => {
   return rolesCollection().updateMany({}, { $unset: unsets });
 };
 
-export type ProfileUser = {
-  id?: string;
-  name?: string;
-  email?: string;
-  mobileNumber?: string;
-  address?: string;
-  bio?: string;
-  profilePicture?: string;
-  gender?: string;
+const profileProjection = {
+  ...Object.fromEntries(Object.keys(profileFieldLimits).map((key) => [key, 1])),
+  email: 1,
+  studentId: 1,
 };
-export const findProfileUser = (id: string, email?: string | null) =>
-  usersCollection<ProfileUser>().findOne(
-    { $or: [{ id }, { email: email ?? "" }] },
-    { projection: { id: 1, name: 1, email: 1, mobileNumber: 1, address: 1, bio: 1, profilePicture: 1, gender: 1 } },
+
+export const findProfileUser = (id: string) =>
+  usersCollection<Partial<Profile>>().findOne(userFilter(id), { projection: profileProjection });
+
+export async function assignProfileStudentId(userId: ObjectId, studentId: string) {
+  const users = usersCollection<{ studentId?: string }>();
+  await users.createIndex({ studentId: 1 }, { unique: true, sparse: true });
+  // If another request already assigned this account, return the winning ID.
+  const user = await users.findOneAndUpdate(
+    { _id: userId },
+    [{ $set: { studentId: { $ifNull: ["$studentId", studentId] } } }],
+    { returnDocument: "after", projection: { studentId: 1 } },
   );
-export const saveProfileUser = (id: string, email: string | null | undefined, profile: Record<string, unknown>) =>
-  usersCollection().updateOne(
-    { $or: [{ id }, { email: email ?? "" }] },
-    { $set: { ...profile, updatedAt: new Date() }, $setOnInsert: { id, createdAt: new Date(), emailVerified: false } },
-    { upsert: true },
-  );
+  return user?.studentId;
+}
+
+export const saveProfileUser = (id: string, changes: ProfileChanges) =>
+  usersCollection().updateOne(userFilter(id), { $set: { ...changes, updatedAt: new Date() } });
