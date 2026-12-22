@@ -10,7 +10,7 @@ Task Update:
 ------------------------------------------------------------------------------------------------------------
 
 Start Working 
-Date: 15 December 2026
+Date: 22 December 2026
 Work Type: Remote
 Remaining Working Days: 3 days
 Task 1: Solve problem - MCQs for Batch 2 - Question 20
@@ -18,3 +18,8 @@ Task 2: Create new features for Parents so that they can see students' results
 Task 3: Update the website home page
 ------------------------------------------------------------------------------------------------------------
 ------------------------------------------------------------------------------------------------------------
+Start Working 
+Date: 22 December 2026
+Work Type: Remote
+
+Task 1: Redesign the dashboard for student admissions, billing, and payments.

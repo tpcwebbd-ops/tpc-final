@@ -20,7 +20,7 @@ export function isMcqExamKind(value: unknown): value is McqExamKind {
   return MCQ_KINDS.some((kind) => kind === value);
 }
 
-const quizHome = "/dashboard/quiz";
+const quizHome = "/dashboard/assessment";
 export const mcqDashboardPaths = {
   home: quizHome,
   summary: `${quizHome}/summary`,
@@ -156,7 +156,12 @@ export type McqPublicStudentBatch = {
   quizzes: { id: string; title: string; kind: McqExamKind; status: McqExamStatus; participation: "completed" | "in-progress" | "not-started"; url: string }[];
 };
 export type McqResultsPage = { items: McqAttemptSummary[]; total: number; participants: number; page: number };
-export type McqBatchOption = { id: string; title: string; shortCode?: string };
+export type McqBatchOption = { id: string; title: string; shortCode?: string; startDate?: string | null; endDate?: string | null; studentFee?: number | null };
+export type McqBatchStudents = {
+  available: Record<McqExamKind, number>;
+  published: Record<McqExamKind, number>;
+  students: { id: string; name: string; mobile: string; completed: Record<McqExamKind, number> }[];
+};
 export type McqBatch = McqBatchOption & { createdAt: string; updatedAt: string };
 export type McqBatchSummary = McqBatch & {
   pending?: boolean;

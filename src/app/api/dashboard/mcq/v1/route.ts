@@ -18,6 +18,7 @@ import {
   listMcqBatches,
   mcqAssessmentChoices,
   mcqBatchOptions,
+  mcqBatchStudents,
   mcqDashboardSummary,
   mcqExamResult,
   mcqExamResults,
@@ -49,6 +50,7 @@ export async function GET(request: Request) {
           : await listMcqStudents(mcqPage(params.get("page")), params.get("q") || undefined, sort),
       );
     }
+    if (params.get("batchStudents") === "true") return mcqJson(await mcqBatchStudents(params.get("batchId") || ""));
     if (params.get("summary") === "true") return mcqJson(await mcqDashboardSummary());
     if (params.get("batches") === "true") return mcqJson(await listMcqBatches(mcqPage(params.get("page")), sort));
     if (params.get("options") === "true") return mcqJson(await mcqBatchOptions());

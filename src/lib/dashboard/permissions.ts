@@ -46,7 +46,7 @@ export function dashboardPaths(path: string) {
     "/dashboard/admin/pages",
     "/dashboard/leads",
     "/dashboard/profile",
-    "/dashboard/quiz",
+    "/dashboard/assessment",
   ].filter((parent) => path.startsWith(`${parent}/`));
   return [path, ...(aliases[path] ?? []), ...parents];
 }

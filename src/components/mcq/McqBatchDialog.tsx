@@ -16,18 +16,19 @@ import { useSaveMcqBatchMutation } from "@/redux/features/dashboard/mcq-exams/mc
 
 import { mcqApiError } from "./mcq-ui";
 
-export default function McqBatchDialog({ batch, initialTitle, onClose, onSaveError }: { batch?: McqBatchOption; initialTitle?: string; onClose: () => void; onSaveError?: (title: string, batch?: McqBatchOption) => void }) {
+export default function McqBatchDialog({ batch, initialTitle, onClose }: { batch?: McqBatchOption; initialTitle?: string; onClose: () => void; onSaveError?: (title: string, batch?: McqBatchOption) => void }) {
   const [title, setTitle] = useState(initialTitle ?? batch?.title ?? "");
+  const [startDate, setStartDate] = useState(batch?.startDate ?? "");
+  const [endDate, setEndDate] = useState(batch?.endDate ?? "");
+  const [studentFee, setStudentFee] = useState(batch?.studentFee?.toString() ?? "");
   const [save, { isLoading }] = useSaveMcqBatchMutation();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
-      const pending = save({ title: title.trim(), ...(batch ? { id: batch.id } : {}) }).unwrap();
+      await save({ title: title.trim(), startDate: startDate || null, endDate: endDate || null, studentFee: studentFee === "" ? null : Number(studentFee), ...(batch ? { id: batch.id } : {}) }).unwrap();
       onClose();
-      await pending;
       toast.success(batch ? "Batch updated." : "Batch created.");
     } catch (error) {
-      onSaveError?.(title.trim(), batch);
       toast.error(mcqApiError(error));
     }
   }
@@ -42,7 +43,7 @@ export default function McqBatchDialog({ batch, initialTitle, onClose, onSaveErr
         <Dialog.Backdrop className="fixed inset-0 z-[70] bg-stone-950/50 backdrop-blur-sm" />
         <Dialog.Popup className="fixed left-1/2 top-1/2 z-[80] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xm border border-[#eadfca] bg-white p-5 shadow-2xl outline-none">
           <Dialog.Title className="text-lg font-semibold">{batch ? "Edit batch" : "New batch"}</Dialog.Title>
-          <Dialog.Description className="mt-1 text-sm text-stone-600">Enter a name for this batch.</Dialog.Description>
+          <Dialog.Description className="mt-1 text-sm text-stone-600">Set the batch dates and fee per student.</Dialog.Description>
           <form className="mt-4 space-y-4" onSubmit={(event) => void submit(event)}>
             <label className="block text-sm font-medium">
               Batch name
@@ -55,6 +56,11 @@ export default function McqBatchDialog({ batch, initialTitle, onClose, onSaveErr
                 value={title}
               />
             </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm font-medium">Start date<input className="input mt-1" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
+              <label className="block text-sm font-medium">End date<input className="input mt-1" type="date" min={startDate || undefined} value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
+            </div>
+            <label className="block text-sm font-medium">Fee per student (৳)<input className="input mt-1" type="number" min="0" max="999999999" step="1" value={studentFee} onChange={(event) => setStudentFee(event.target.value)} placeholder="Not set" /></label>
             <div className="flex gap-2">
               <button className="primary-button" disabled={isLoading || !title.trim()} type="submit">
                 Save batch

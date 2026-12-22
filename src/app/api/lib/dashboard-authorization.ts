@@ -243,9 +243,9 @@ function apiResourcePaths(pathname: string, method: string): string[] | null {
     tracking: ["/dashboard/admin/tracking"],
     categories: ["/dashboard/category"],
     coupons: ["/dashboard/coupon"],
-    mcq: ["/dashboard/quiz"],
+    mcq: ["/dashboard/assessment"],
     "billing-and-report": [billingSidebar.url],
-    "practice-quiz": ["/dashboard/quiz"],
+    "practice-quiz": ["/dashboard/assessment"],
     navigation: ["/dashboard/developer/navigation"],
     leads: [
       "/dashboard/leads",

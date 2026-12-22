@@ -1,29 +1,20 @@
 /* setting up compatibility for saved Quiz dashboard links */
 import { mcqDashboardPaths } from "@/lib/dashboard/mcq-exams";
 
-const legacyHome = "/dashboard/practice-quiz";
-const legacySections = new Map([
-  [`${legacyHome}/results`, mcqDashboardPaths.results],
-  [`${legacyHome}/workbook-quiz`, mcqDashboardPaths.workbook],
-]);
+const legacyHomes = ["/dashboard/practice-quiz", "/dashboard/quiz"];
 
 // Keep saved sidebar IDs so existing role grants follow the renamed pages.
 export function normalizeQuizSidebar<T extends { url: string; name?: string }>(item: T): T {
-  if (item.url === `${legacyHome}/summery` || item.url === `${mcqDashboardPaths.home}/summery`) {
-    return {
-      ...item,
-      url: mcqDashboardPaths.summary,
-      ...(item.name === "Summery" && { name: "Summary" }),
-    };
+  const legacyHome = legacyHomes.find((home) => item.url === home || item.url.startsWith(`${home}/`));
+  const url = legacyHome ? `${mcqDashboardPaths.home}${item.url.slice(legacyHome.length)}` : item.url;
+  if (url === `${mcqDashboardPaths.home}/summery`) {
+    return { ...item, url: mcqDashboardPaths.summary, ...(item.name === "Summery" && { name: "Summary" }) };
   }
-  if (item.url === legacyHome) {
-    return {
-      ...item,
-      url: mcqDashboardPaths.home,
-      ...(item.name === "Practice Quiz" && { name: "Quiz" }),
-    };
-  }
-  if (!item.url.startsWith(`${legacyHome}/`)) return item;
-  const url = legacySections.get(item.url) ?? item.url.replace(legacyHome, mcqDashboardPaths.home);
-  return { ...item, url };
+  if (legacyHome === "/dashboard/practice-quiz" && item.url === `${legacyHome}/results`)
+    return { ...item, url: mcqDashboardPaths.results };
+  if (legacyHome === "/dashboard/practice-quiz" && item.url === `${legacyHome}/workbook-quiz`)
+    return { ...item, url: mcqDashboardPaths.workbook };
+  if (legacyHome === "/dashboard/practice-quiz" && item.url === legacyHome)
+    return { ...item, url, ...(item.name === "Practice Quiz" && { name: "Quiz" }) };
+  return url === item.url ? item : { ...item, url };
 }

@@ -145,6 +145,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
                 manage={tab === "batch"}
                 canUpdate={permissions.can("update")}
                 canCreate={permissions.can("create")}
+                canDelete={permissions.can("delete")}
                 onEditBatch={setBatchEditing}
                 onNewQuiz={(kind) => {
                   setImportedQuestions([]);

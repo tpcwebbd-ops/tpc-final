@@ -448,6 +448,40 @@ async function finish(exam, token, registration = register(), batchCode) {
     await service.assignMcqExam(monthly.id, b.id, "remove");
     assert.equal((await service.getMcqExam(monthly.id)).batchId, null);
   });
+  await check("batch dates, per-student fee, and participant progress preserve identities and assignments", async () => {
+    const one = await service.saveMcqBatch({ title: "Progress A", startDate: "2026-01-01", endDate: "2026-12-31", studentFee: 15000 });
+    const two = await service.saveMcqBatch({ title: "Progress B" });
+    const saved = await service.saveMcqBatch({ title: "Progress A edited" }, one.id);
+    assert.equal(saved.studentFee, 15000);
+    assert.equal(saved.startDate, "2026-01-01");
+    await assert.rejects(() => service.saveMcqBatch({ title: "Bad", endDate: "2025-01-01" }, one.id), { status: 400 });
+    await assert.rejects(() => service.saveMcqBatch({ title: "Bad", studentFee: -1 }), { status: 400 });
+    const practice = await service.saveMcqExam({ ...input(), batchId: one.id });
+    await service.assignMcqExam(practice.id, two.id, "add");
+    const monthly = await service.saveMcqExam({ ...input(), kind: "monthly", batchId: one.id, status: "closed" });
+    await service.saveMcqExam({ ...input(), kind: "workbook", status: "draft", batchId: one.id });
+    const base = { batchId: one.id, mobile: "01711111111", studentName: "First", startedAt: "2026-01-01", submittedAt: "2026-01-02", status: "submitted" };
+    const records = [
+      { ...base, _id: "progress-1", studentId: "student-a", examId: practice.id },
+      { ...base, _id: "progress-2", studentId: "student-a", examId: practice.id },
+      { ...base, _id: "progress-3", examId: monthly.id },
+      { ...base, _id: "progress-4", studentId: "student-b", studentName: "Second", examId: monthly.id },
+      { ...base, _id: "progress-5", studentId: "student-b", studentName: "Second", examId: practice.id, status: "in-progress", submittedAt: null },
+      { ...base, _id: "progress-6", batchId: two.id, studentId: "student-a", examId: practice.id },
+    ];
+    attempts.rows.push(...records);
+    try {
+      const result = await service.mcqBatchStudents(one.id);
+      assert.deepEqual(result.available, { practice: 1, monthly: 0, workbook: 0 });
+      assert.deepEqual(result.published, { practice: 1, monthly: 1, workbook: 0 });
+      assert.equal(result.students.length, 2);
+      assert.deepEqual(result.students.find((s) => s.id === "student-a").completed, { practice: 1, monthly: 1, workbook: 0 });
+      assert.deepEqual(result.students.find((s) => s.id === "student-b").completed, { practice: 0, monthly: 1, workbook: 0 });
+      const other = await service.mcqBatchStudents(two.id);
+      assert.deepEqual(other.available, { practice: 1, monthly: 0, workbook: 0 });
+      assert.equal(other.students.length, 1);
+    } finally { attempts.rows = attempts.rows.filter((item) => !records.some((row) => row._id === item._id)); }
+  });
   await check("student directory paginates and reports every completed attempt for the exact mobile", async () => {
     const exam = await service.saveMcqExam({ ...input(1), kind: "monthly" });
     const result = await finish(exam, "student-report", register("01622222222", "Report Student"));
@@ -1468,12 +1502,12 @@ async function finish(exam, token, registration = register(), batchCode) {
     const grid = load("src/components/dashboard-ui/DashboardSectionGrid.tsx", {
       "next/link": { default: (props) => React.createElement("a", props) },
     });
-    return load("src/app/dashboard/quiz/page.tsx", {
+    return load("src/app/dashboard/assessment/page.tsx", {
       "@/components/dashboard-ui/DashboardSectionGrid": grid,
       "@/components/ui/loading-state": loading,
       "@/lib/dashboard/use-dashboard-permissions": {
         useDashboardPermissions: (path) => {
-          assert.equal(path, "/dashboard/quiz");
+          assert.equal(path, "/dashboard/assessment");
           return permissions;
         },
       },
@@ -1495,15 +1529,15 @@ async function finish(exam, token, registration = register(), batchCode) {
     ];
     assert.equal(links.length, expected.length);
     expected.forEach(([name, path], index) => {
-      assert.ok(links[index].includes('href="/dashboard/quiz/' + path + '"'), path);
+      assert.ok(links[index].includes('href="/dashboard/assessment/' + path + '"'), path);
       assert.ok(links[index].includes(">" + name + "</span>"), name);
       assert.ok(links[index].includes("<svg"));
-      assert.ok(fs.existsSync("src/app/dashboard/quiz/" + path + "/page.tsx"));
+      assert.ok(fs.existsSync("src/app/dashboard/assessment/" + path + "/page.tsx"));
     });
     assert.ok(html.includes(expected.length + " sections"));
     assert.match(html, /<h1[^>]*>Quiz<\/h1>/);
     assert.doesNotMatch(html, /role="tablist"|<table|Open the new Practice Quiz pages/);
-    assert.equal(social.pageCard("/dashboard/quiz/word-book"), "workbook");
+    assert.equal(social.pageCard("/dashboard/assessment/word-book"), "workbook");
     const Denied = loadQuizHome({ can: () => false });
     const restricted = renderToStaticMarkup(React.createElement(Denied));
     assert.doesNotMatch(restricted, /<a /);
@@ -1539,7 +1573,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       ["students", "Students content"],
       ["settings", "Student settings"],
     ]) {
-      const Page = load("src/app/dashboard/quiz/" + path + "/page.tsx", {
+      const Page = load("src/app/dashboard/assessment/" + path + "/page.tsx", {
         "@/components/mcq/McqSubpage": subpage,
         "@/components/ui/loading-state": loading,
       }).default;
@@ -1586,6 +1620,8 @@ async function finish(exam, token, registration = register(), batchCode) {
       "./McqNameSort": { default: () => null },
       "./McqTableColumns": load("src/components/mcq/McqTableColumns.tsx"),
       "./McqAssessmentPicker": {},
+      "./McqBatchStudents": {},
+      "./McqBatchClasses": {},
       "./McqDownload": {},
       "./McqMoveDialog": {},
       "./McqResultView": {},
@@ -1692,6 +1728,8 @@ async function finish(exam, token, registration = register(), batchCode) {
     const Summary = load("src/components/mcq/McqDashboardSummary.tsx", {
         "@/components/confirm-delete-provider": { useConfirmDelete: () => async () => false },
       "./McqAssessmentPicker": { default: () => null },
+      "./McqBatchStudents": { default: () => null },
+      "./McqBatchClasses": { default: () => null },
       "./McqDownload": { McqBatchDownload: () => null },
       "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
       "@/lib/dashboard/mcq-short-link": shortLinks,
@@ -1721,7 +1759,7 @@ async function finish(exam, token, registration = register(), batchCode) {
       }),
     );
     assert.ok(html.includes("Batch One"));
-    assert.ok(html.includes("Participants"));
+    assert.ok(html.includes("View students"));
     assert.ok(html.includes("Practice quizzes"));
     assert.ok(html.includes("Monthly tests"));
     assert.ok(html.includes("Word Book"));

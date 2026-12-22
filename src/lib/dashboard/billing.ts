@@ -22,11 +22,19 @@ export type Installment = {
   updatedAt: string;
 };
 
+export type StudentPayment = Installment & { studentId: string; trashedAt?: string | null };
+export type BillingStudentRef = { id: string; name: string; mobile: string };
 export type BillingRecord = {
   fee: number;
   payments: Installment[];
   version: number;
+  studentPayments?: StudentPayment[];
+  legacyAssignments?: Record<string, string>;
+  legacyTrash?: string[];
+  studentSnapshots?: BillingStudentRef[];
 };
+export type StudentBillingRow = BillingStudentRef & { current: boolean; fee: number | null; paid: number; due: number | null; credit: number; payments: (Installment & { legacy: boolean; trashedAt?: string | null })[] };
+export type StudentBatchBill = { id: string; title: string; fee: number | null; version: number; students: StudentBillingRow[]; legacyFee: number | null; unassigned: (Installment & { trashedAt?: string | null })[] };
 export type BatchBill = McqBatchOption & BillingRecord;
 
 export function billingToday() {

@@ -25,6 +25,7 @@ import {
   type McqAttemptSummary,
   type McqBankFilters,
   type McqBatchOption,
+  type McqBatchStudents,
   type McqBatch,
   type McqBatchesPage,
   type McqChoiceFilters,
@@ -635,11 +636,28 @@ export async function saveMcqBatch(value: unknown, id?: string): Promise<McqBatc
   const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const title = typeof body.title === "string" ? body.title.trim() : "";
   if (!title || title.length > 120) throw new McqExamError(400, "Enter a batch name of up to 120 characters.");
+  const fields: { startDate?: string | null; endDate?: string | null; studentFee?: number | null } = {};
+  for (const key of ["startDate", "endDate"] as const) {
+    if (body[key] === undefined) continue;
+    const date = body[key];
+    if (date !== null && date !== "" && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date))
+      throw new McqExamError(400, "Enter valid batch dates.");
+    fields[key] = date ? String(date) : null;
+  }
+  if (body.studentFee !== undefined) {
+    if (body.studentFee !== null && (typeof body.studentFee !== "number" || !Number.isSafeInteger(body.studentFee) || body.studentFee < 0 || body.studentFee > 999_999_999))
+      throw new McqExamError(400, "Enter a valid per-student fee in whole taka.");
+    fields.studentFee = body.studentFee as number | null;
+  }
+  const current = id ? await requireMcqBatch(id) : null;
+  const start = fields.startDate === undefined ? current?.startDate : fields.startDate;
+  const end = fields.endDate === undefined ? current?.endDate : fields.endDate;
+  if (start && end && end < start) throw new McqExamError(400, "End date must be on or after the start date.");
   const now = new Date().toISOString();
   if (id) {
     const saved = await mcqBatchesCollection().findOneAndUpdate(
       { _id: id },
-      { $set: { title, updatedAt: now } },
+      { $set: { title, ...fields, updatedAt: now } },
       { returnDocument: "after" },
     );
     if (!saved) throw new McqExamError(404, "Batch not found.");
@@ -647,9 +665,50 @@ export async function saveMcqBatch(value: unknown, id?: string): Promise<McqBatc
     void _id;
     return batch;
   }
-  const batch = { id: randomUUID(), title, createdAt: now, updatedAt: now };
+  const batch = { id: randomUUID(), title, ...fields, createdAt: now, updatedAt: now };
   await mcqBatchesCollection().insertOne({ _id: batch.id, ...batch });
   return batch;
+}
+
+// Participation comes from batch-attributed attempts; there is no separate enrollment roster.
+export async function mcqBatchStudents(batchId: string): Promise<McqBatchStudents> {
+  await requireMcqBatch(batchId);
+  const [exams, attempts] = await Promise.all([
+    mcqExamsCollection().find({ ...batchFilter(batchId), deleting: { $ne: true }, status: { $ne: "draft" } }).toArray(),
+    mcqAttemptsCollection().find({ batchId }).sort({ startedAt: -1, _id: -1 }).toArray(),
+  ]);
+  const available = { practice: 0, monthly: 0, workbook: 0 };
+  const published = { practice: 0, monthly: 0, workbook: 0 };
+  const assigned = new Map(exams.map((exam) => [exam.id, exam]));
+  for (const exam of exams) {
+    published[exam.kind ?? "practice"]++;
+    if (mcqExamStatus(exam.status) === "running") available[exam.kind ?? "practice"]++;
+  }
+  const names = new Map<string, Set<string>>();
+  for (const attempt of attempts) {
+    if (!attempt.studentId) continue;
+    const key = `${attempt.mobile}\u0000${attempt.studentName.trim().toLocaleLowerCase()}`;
+    const ids = names.get(key) ?? new Set<string>();
+    ids.add(attempt.studentId);
+    names.set(key, ids);
+  }
+  const students = new Map<string, { id: string; name: string; mobile: string; completed: Record<McqExamKind, number>; exams: Set<string> }>();
+  for (const attempt of attempts) {
+    const legacy = `${attempt.mobile}\u0000${attempt.studentName.trim().toLocaleLowerCase()}`;
+    const matching = names.get(legacy);
+    const id = attempt.studentId ?? (matching?.size === 1 ? [...matching][0] : `legacy:${legacy}`);
+    let student = students.get(id);
+    if (!student) {
+      student = { id, name: attempt.studentName, mobile: attempt.mobile, completed: { practice: 0, monthly: 0, workbook: 0 }, exams: new Set() };
+      students.set(id, student);
+    }
+    const exam = assigned.get(attempt.examId);
+    if (exam && attempt.status === "submitted" && attempt.submittedAt && !student.exams.has(exam.id)) {
+      student.exams.add(exam.id);
+      student.completed[exam.kind ?? "practice"]++;
+    }
+  }
+  return { available, published, students: [...students.values()].map((student) => ({ id: student.id, name: student.name, mobile: student.mobile, completed: student.completed })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })) };
 }
 
 function batchFilter(batchId: string): Filter<McqExamDocument> {

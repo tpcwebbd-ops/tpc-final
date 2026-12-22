@@ -10,6 +10,7 @@ import { getCanonicalAppUrl } from "@/app/api/lib/canonical-app-url";
 
 const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const multipartEndpoints = new Set(["POST /api/dashboard/media/v1/imagebb"]);
+const jsonOrMultipartEndpoints = new Set(["POST /api/dashboard/mcq/v1/classes"]);
 
 function canonicalOrigin() {
   try {
@@ -78,11 +79,14 @@ export function validateCookieApiWrite(request: Request) {
   const isMultipartEndpoint = multipartEndpoints.has(
     `${request.method.toUpperCase()} ${new URL(request.url).pathname}`,
   );
+  const acceptsJsonOrMultipart = jsonOrMultipartEndpoints.has(
+    `${request.method.toUpperCase()} ${new URL(request.url).pathname}`,
+  );
   const mediaType = requestMediaType(request);
   if (bodyExpected) {
     if (isMultipartEndpoint && mediaType !== "multipart/form-data")
       return Response.json({ error: "Content-Type must be multipart form data." }, { status: 415 });
-    if (!isMultipartEndpoint && !hasJsonContentType(mediaType))
+    if (!isMultipartEndpoint && !hasJsonContentType(mediaType) && !(acceptsJsonOrMultipart && mediaType === "multipart/form-data"))
       return Response.json({ error: "Content-Type must be JSON." }, { status: 415 });
   }
 

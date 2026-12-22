@@ -87,7 +87,7 @@ export const sidebarDefaults: ImportSidebarDefault[] = [
   { name: "Category", url: "/dashboard/category", icon: "FolderKanban" },
   { name: "Coupons", url: "/dashboard/coupon", icon: "Tag" },
   { name: "Install", url: "/dashboard/install", icon: "Download" },
-  { name: "Quiz", url: "/dashboard/quiz", icon: "FileText" },
+  { name: "Quiz", url: "/dashboard/assessment", icon: "FileText" },
   { name: "Billing and Report", url: "/dashboard/billing-and-report", icon: "CreditCard" },
 ];
 export const pageDefaults: ImportPageDefault[] = [

@@ -10,6 +10,7 @@ import type {
   McqBankFilters,
   McqBatch,
   McqBatchOption,
+  McqBatchStudents,
   McqBatchesPage,
   McqChoiceFilters,
   McqChoicePage,
@@ -221,7 +222,7 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
         }
       },
     }),
-    saveMcqBatch: build.mutation<McqBatch, { id?: string; title: string }>({
+    saveMcqBatch: build.mutation<McqBatch, { id?: string; title: string; startDate?: string | null; endDate?: string | null; studentFee?: number | null }>({
       query: (body) => ({
         url: "practice-quiz/v1",
         params: { batches: "true" },
@@ -395,6 +396,10 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
         }
       },
     }),
+    getMcqBatchStudents: build.query<McqBatchStudents, string>({
+      query: (batchId) => ({ url: "practice-quiz/v1", params: { batchStudents: "true", batchId } }),
+      providesTags: [tag("STUDENTS"), tag("BATCHES")],
+    }),
     getMcqStudentContacts: build.query<
       { items: McqStudentContact[]; total: number; page: number },
       { page: number; q?: string }
@@ -448,6 +453,7 @@ export const {
   useDeleteMcqExamMutation,
   useDeleteMcqResultMutation,
   useGetMcqStudentsQuery,
+  useGetMcqBatchStudentsQuery,
   useGetMcqStudentContactsQuery,
   useUpdateMcqStudentMutation,
   useGetMcqStudentReportQuery,

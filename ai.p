@@ -1,1 +1,1 @@
-Take your time and do the job. Look at those path '/dashboard/students', '/dashboard/course', and '/dashboard/my-course' I want to remove those path and it's features from api and redux. 
+Look at the page '/dashboard/assessment/batch' and Update the Batch editor so I can edit 

@@ -45,27 +45,37 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/dashboard/practice-quiz/summery",
-        destination: "/dashboard/quiz/summary",
+        destination: "/dashboard/assessment/summary",
         permanent: true,
       },
       {
         source: "/dashboard/quiz/summery",
-        destination: "/dashboard/quiz/summary",
+        destination: "/dashboard/assessment/summary",
         permanent: true,
       },
       {
         source: "/dashboard/practice-quiz/results",
-        destination: "/dashboard/quiz/result",
+        destination: "/dashboard/assessment/result",
         permanent: true,
       },
       {
         source: "/dashboard/practice-quiz/workbook-quiz",
-        destination: "/dashboard/quiz/word-book",
+        destination: "/dashboard/assessment/word-book",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/assessment/summery",
+        destination: "/dashboard/assessment/summary",
+        permanent: true,
+      },
+      {
+        source: "/dashboard/quiz/:path*",
+        destination: "/dashboard/assessment/:path*",
         permanent: true,
       },
       {
         source: "/dashboard/practice-quiz/:path*",
-        destination: "/dashboard/quiz/:path*",
+        destination: "/dashboard/assessment/:path*",
         permanent: true,
       },
     ];

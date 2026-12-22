@@ -8,7 +8,7 @@
 
 "use client";
 
-import { ArrowRight, BookOpen, CalendarDays, NotebookPen, ChevronDown, Copy, ExternalLink, Pencil, Plus, Trophy, UsersRound } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, NotebookPen, ChevronDown, Copy, ExternalLink, Pencil, Plus, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { lazy, Suspense, useState } from "react";
 
@@ -27,6 +27,8 @@ import {
 
 import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
 import McqAssessmentPicker from "./McqAssessmentPicker";
+import McqBatchClasses from "./McqBatchClasses";
+import McqBatchStudents from "./McqBatchStudents";
 import { McqBatchDownload } from "./McqDownload";
 import McqNameSortControl from "./McqNameSort";
 
@@ -36,6 +38,7 @@ export default function McqDashboardSummary({
   manage,
   canUpdate,
   canCreate,
+  canDelete,
   onEditBatch,
   onNewQuiz,
   onResults,
@@ -43,6 +46,7 @@ export default function McqDashboardSummary({
   manage: boolean;
   canUpdate: boolean;
   canCreate: boolean;
+  canDelete: boolean;
   onEditBatch: (batch: McqBatchOption) => void;
   onNewQuiz: (kind: McqExamKind) => void;
   onResults: (batchId: string, quizId?: string) => void;
@@ -50,6 +54,8 @@ export default function McqDashboardSummary({
   const [page, setPage] = useState(1);
   const [linkPages, setLinkPages] = useState({ practice: 1, monthly: 1, workbook: 1 });
   const [picker, setPicker] = useState<{ batch: McqBatchOption; kind: McqExamKind } | null>(null);
+  const [classesBatch, setClassesBatch] = useState<McqBatchOption | null>(null);
+  const [studentsBatch, setStudentsBatch] = useState<McqBatchOption | null>(null);
   const [columns, setColumns] = useState(1);
   const [sort, setSort] = useState<McqNameSort>("name-asc");
   const batches = useGetMcqBatchesQuery({ page, sort }, { refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
@@ -254,7 +260,7 @@ export default function McqDashboardSummary({
               key={batch.id}
               className="@container flex min-w-0 flex-col overflow-hidden rounded-xm border border-[#eadfca] bg-white shadow-[0_12px_30px_-22px_rgba(120,53,15,.5)] transition hover:border-amber-400 hover:shadow-lg"
             >
-              <div className="bg-gradient-to-br from-[#f4dfc7] via-[#f7e8d5] to-[#f9efdf] p-5 text-stone-900">
+              <div className="bg-gradient-to-br from-[#f4dfc7] via-[#f7e8d5] to-[#f9efdf] p-3 text-stone-900">
                 <div className="flex items-start justify-between gap-3">
                   <h3 className="min-w-0 break-words text-lg font-semibold leading-snug">{batch.title}</h3>
                   {manage && canUpdate && (
@@ -268,41 +274,17 @@ export default function McqDashboardSummary({
                     </button>
                   )}
                 </div>
-                <div className="mt-5 grid grid-cols-1 gap-2 @sm:grid-cols-2">
-                  <div className="min-w-0 rounded-xm border border-white/70 bg-white/50 p-3">
-                    <p className="flex items-center gap-2 text-xs font-medium text-amber-900">
-                      <UsersRound className="h-4 w-4 shrink-0" aria-hidden="true" /> Participants
-                    </p>
-                    <p className="mt-2 text-2xl font-semibold leading-none">{batch.students}</p>
-                    <p className="mt-1.5 text-xs text-stone-600">Students participated</p>
-                  </div>
-                  <div className="min-w-0 rounded-xm border border-white/70 bg-white/50 p-3">
-                    <p className="flex items-center gap-2 text-xs font-medium text-amber-900">
-                      <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" /> Top performer
-                    </p>
-                    <p className="mt-2 break-words text-sm font-semibold leading-snug">
-                      {batch.topStudent?.name ?? "No results yet"}
-                    </p>
-                    {batch.topStudent ? (
-                      <div className="mt-2">
-                        <div className="mb-1 flex items-center justify-between gap-2 text-xs text-stone-600">
-                          <span>Average score</span>
-                          <span className="font-semibold text-amber-900">{Math.round(batch.topStudent.average)}%</span>
-                        </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-amber-900/15" aria-hidden="true">
-                          <div
-                            className="h-full rounded-full bg-amber-700"
-                            style={{ width: `${Math.max(0, Math.min(100, batch.topStudent.average))}%` }}
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="mt-1.5 text-xs text-stone-600">Average score unavailable</p>
-                    )}
-                  </div>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-700">
+                  <span>Start: {batch.startDate || "Not set"}</span><span>End: {batch.endDate || "Not set"}</span>
+                  <span>Fee per student: {batch.studentFee == null ? "Not set" : `৳${batch.studentFee.toLocaleString()}`}</span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                  <button type="button" onClick={() => setStudentsBatch(batch)} className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline"><UsersRound className="size-4" /> View students</button>
+                  {manage && <button type="button" onClick={() => setClassesBatch(batch)} className="font-semibold text-amber-900 hover:underline">Classes & PDFs</button>}
+                  <span className="text-xs text-stone-600">Top performer: {batch.topStudent?.name ?? "No results yet"}{batch.topStudent ? ` (${Math.round(batch.topStudent.average)}%)` : ""}</span>
                 </div>
               </div>
-              <div className="flex flex-1 flex-col p-4">
+              <div className="flex flex-1 flex-col p-3">
                 <div className={manage ? "mb-4 space-y-2" : "space-y-2"}>
                   {MCQ_KINDS.map((kind) => (
                     <AssessmentSection
@@ -369,6 +351,8 @@ export default function McqDashboardSummary({
           </div>
         )}
       </section>
+      {classesBatch && <McqBatchClasses batch={classesBatch} onClose={() => setClassesBatch(null)} canCreate={canCreate} canUpdate={canUpdate} canDelete={canDelete} />}
+      {studentsBatch && <McqBatchStudents batch={studentsBatch} onClose={() => setStudentsBatch(null)} />}
       {manage && canUpdate && picker && (
         <McqAssessmentPicker
           batch={picker.batch}
@@ -423,8 +407,8 @@ function AssessmentSection({
         );
   const currentPage = Math.min(assessmentPage, Math.max(1, Math.ceil(assigned.length / 25)));
   return (
-    <details className="group rounded-xm border border-[#eee2d1] bg-[#fffaf3] px-3 transition open:bg-white">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
+    <details className="group border-b border-[#eee2d1] px-1 transition open:bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xm bg-[#f5e8d5] text-amber-800">
             <Icon className="h-4 w-4" aria-hidden="true" />
@@ -432,7 +416,7 @@ function AssessmentSection({
           {MCQ_TYPES[kind].plural}
         </span>
         <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-stone-500">
-          <span className="rounded-full bg-white px-2 py-1 text-stone-700">{assigned.length}</span>
+          <span className="text-stone-700">{assigned.filter((quiz) => quiz.status !== "draft").length} published · {assigned.filter((quiz) => !quiz.status || quiz.status === "running").length} open</span>
           <ChevronDown className="h-4 w-4 transition group-open:rotate-180" />
         </span>
       </summary>

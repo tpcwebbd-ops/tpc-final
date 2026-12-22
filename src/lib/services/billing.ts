@@ -35,7 +35,7 @@ export class BillingError extends Error {
 function record(saved?: BillingRecord | null): BillingRecord {
   if (!saved) return { fee: defaultCourseFee, payments: [], version: 0 };
   const { fee, payments, version } = saved;
-  return { fee, payments, version };
+  return { ...saved, fee, payments, version };
 }
 
 export async function listBatchBills(): Promise<BatchBill[]> {
@@ -60,7 +60,7 @@ function optionalText(value: unknown, max: number) {
   return value.trim();
 }
 
-function payment(input: Record<string, unknown>, previous?: Installment): Installment {
+export function billingPayment(input: Record<string, unknown>, previous?: Installment): Installment {
   const { paidOn, method } = input;
   if (
     typeof paidOn !== "string" ||
@@ -99,13 +99,13 @@ export async function saveBatchBill(value: unknown, method: string): Promise<Bat
   if (bill.version !== version) throw conflict();
 
   if (method === "POST") {
-    bill.payments.push(payment(input));
+    bill.payments.push(billingPayment(input));
   } else if (input.fee !== undefined) {
     bill.fee = amount(input.fee);
   } else {
     const index = bill.payments.findIndex((entry) => entry.id === paymentId);
     if (index < 0) throw new BillingError(404, "Payment not found in this batch.");
-    bill.payments[index] = payment(input, bill.payments[index]);
+    bill.payments[index] = billingPayment(input, bill.payments[index]);
   }
   if (balance(bill).due < 0) throw new BillingError(400, "Total payments cannot exceed the course fee.");
   bill.version += 1;
