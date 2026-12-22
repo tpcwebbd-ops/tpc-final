@@ -26,6 +26,7 @@ import {
   mcqQuizOptions,
   moveMcqExam,
   saveMcqBatch,
+  saveMcqBatchClassDays,
   saveMcqExam,
   updateMcqStudent,
 } from "@/lib/services/mcq-exams";
@@ -115,6 +116,10 @@ async function save(request: Request, editing: boolean) {
     if (params.get("move") === "true") {
       if (!editing) throw new McqExamError(400, "Use PATCH to move an assessment.");
       return mcqJson(await moveMcqExam(body?.id, body?.from, body?.to));
+    }
+    if (params.get("classDays") === "true") {
+      if (!editing || typeof body?.id !== "string" || !body.id) throw new McqExamError(400, "Provide a batch ID.");
+      return mcqJson(await saveMcqBatchClassDays(body.id, body.classDays));
     }
     if (params.get("batches") === "true") {
       if (editing && (typeof body?.id !== "string" || !body.id)) throw new McqExamError(400, "Provide a batch ID.");

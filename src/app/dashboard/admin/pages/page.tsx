@@ -7,11 +7,13 @@
 */
 
 "use client";
+
 import { Database, ExternalLink, Eye, FilePenLine, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/ui/loading-state";
 import { Switch } from "@/components/ui/switch";
 import { Toast } from "@/components/ui/toast";
 import {
@@ -76,6 +78,7 @@ export default function Pages() {
   }
   return (
     <main className="flex-1 bg-[#fffaf0] p-5 sm:p-8">
+      {(isLoading) && <LoadingState label="Loading pages" overlay />}
       <Toast message={message} />
       <div className="mx-auto max-w-6xl">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">

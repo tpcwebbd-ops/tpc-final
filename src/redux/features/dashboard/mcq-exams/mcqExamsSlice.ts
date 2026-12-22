@@ -222,7 +222,7 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
         }
       },
     }),
-    saveMcqBatch: build.mutation<McqBatch, { id?: string; title: string; startDate?: string | null; endDate?: string | null; studentFee?: number | null }>({
+    saveMcqBatch: build.mutation<McqBatch, { id?: string; title: string; imageUrl?: string | null; startDate?: string | null; endDate?: string | null; startTime?: string | null; endTime?: string | null; timeFormat?: "12" | "24"; studentFee?: number | null; courseTitle?: string | null; courseDescription?: string | null; courseDuration?: string | null; displayBatchSize?: string | null }>({
       query: (body) => ({
         url: "practice-quiz/v1",
         params: { batches: "true" },
@@ -294,9 +294,31 @@ const mcqApi = apiSlice.enhanceEndpoints({ addTagTypes: ["McqExam"] }).injectEnd
                   if (item) Object.assign(item, data, { pending: false });
                 }),
               );
+          if (body.id)
+            for (const arg of mcqApi.util.selectCachedArgsForQuery(getState() as RootState, "getMcqBatches"))
+              dispatch(mcqApi.util.updateQueryData("getMcqBatches", arg, (draft) => {
+                const item = draft.items.find((batch) => batch.id === body.id);
+                if (item) Object.assign(item, data);
+              }));
           dispatch(mcqApi.util.invalidateTags(tags));
         } catch {
           rollback(patches, dispatch, tags);
+        }
+      },
+    }),
+    saveMcqBatchClassDays: build.mutation<McqBatch, { id: string; classDays: number[] }>({
+      query: (body) => ({ url: "practice-quiz/v1", params: { classDays: "true" }, method: "PATCH", body }),
+      async onQueryStarted(body, { dispatch, getState, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          for (const arg of mcqApi.util.selectCachedArgsForQuery(getState() as RootState, "getMcqBatches"))
+            dispatch(mcqApi.util.updateQueryData("getMcqBatches", arg, (draft) => {
+              const batch = draft.items.find((item) => item.id === body.id);
+              if (batch) batch.classDays = data.classDays;
+            }));
+          dispatch(mcqApi.util.invalidateTags([tag("BATCHES")]));
+        } catch {
+          // The caller displays the error; the existing schedule remains unchanged.
         }
       },
     }),
@@ -448,6 +470,7 @@ export const {
   useGetMcqQuestionBankQuery,
   useSaveMcqExamMutation,
   useSaveMcqBatchMutation,
+  useSaveMcqBatchClassDaysMutation,
   useMoveMcqExamMutation,
   useAssignMcqExamMutation,
   useDeleteMcqExamMutation,

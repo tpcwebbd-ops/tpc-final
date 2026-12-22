@@ -18,12 +18,14 @@ import McqDashboardSummary from "@/components/mcq/McqDashboardSummary";
 import McqExamEditor from "@/components/mcq/McqExamEditor";
 import McqLibrary from "@/components/mcq/McqLibrary";
 import McqPdfImportDialog from "@/components/mcq/McqPdfImportDialog";
+import McqRequests from "@/components/mcq/McqRequests";
 import McqResults from "@/components/mcq/McqResults";
 import McqStudents from "@/components/mcq/McqStudents";
 import McqStudentSettings from "@/components/mcq/McqStudentSettings";
 import { LoadingState } from "@/components/ui/loading-state";
 import { MCQ_TYPES, isMcqExamKind, mcqDashboardPaths, type mcqSections } from "@/lib/dashboard/mcq-exams";
 import type { McqBatchOption, McqExam, McqExamInput, McqExamKind, McqQuestion } from "@/lib/dashboard/mcq-exams";
+import { dashboardCan } from "@/lib/dashboard/permissions";
 import { useDashboardPermissions } from "@/lib/dashboard/use-dashboard-permissions";
 import { useGetMcqExamQuery } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
@@ -133,13 +135,6 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
           </>
         ) : (
           <>
-            {tab === "batch" && permissions.can("create") && (
-              <div className="mb-4 flex justify-end">
-                <button className="primary-button" onClick={() => setBatchEditing("new")} type="button">
-                  <Plus className="h-4 w-4" /> New batch
-                </button>
-              </div>
-            )}
             {(tab === "summary" || tab === "batch") && (
               <McqDashboardSummary
                 manage={tab === "batch"}
@@ -147,6 +142,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
                 canCreate={permissions.can("create")}
                 canDelete={permissions.can("delete")}
                 onEditBatch={setBatchEditing}
+                onNewBatch={() => setBatchEditing("new")}
                 onNewQuiz={(kind) => {
                   setImportedQuestions([]);
                   setEditing({ id: "new", kind });
@@ -174,6 +170,7 @@ export default function McqSubpage({ tab }: { tab: Tab }) {
                 />
               </div>
             )}
+            {tab === "request" && <McqRequests canUpdate={dashboardCan(permissions.data?.navigationAccess, mcqDashboardPaths.home, "update")} />}
             {tab === "students" && <McqStudents />}
             {tab === "settings" && <McqStudentSettings canUpdate={permissions.can("update")} />}
             {tab === "results" && (

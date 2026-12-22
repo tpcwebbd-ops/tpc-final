@@ -8,7 +8,9 @@
 
 "use client";
 
-import { ArrowRight, BookOpen, CalendarDays, NotebookPen, ChevronDown, Copy, ExternalLink, Pencil, Plus, UsersRound } from "lucide-react";
+import { Dialog } from "@base-ui/react/dialog";
+import { ArrowRight, BookOpen, CalendarDays, NotebookPen, ChevronDown, Copy, ExternalLink, Pencil, Plus, SlidersHorizontal, UsersRound, X } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { lazy, Suspense, useState } from "react";
 
@@ -28,8 +30,10 @@ import {
 import { McqError, McqPagination, mcqApiError } from "./mcq-ui";
 import McqAssessmentPicker from "./McqAssessmentPicker";
 import McqBatchClasses from "./McqBatchClasses";
+import McqBatchDetails from "./McqBatchDetails";
 import McqBatchStudents from "./McqBatchStudents";
 import { McqBatchDownload } from "./McqDownload";
+import McqEnrollmentRequests from "./McqEnrollmentRequests";
 import McqNameSortControl from "./McqNameSort";
 
 const McqSummaryOverview = lazy(() => import("./McqSummaryOverview"));
@@ -40,6 +44,7 @@ export default function McqDashboardSummary({
   canCreate,
   canDelete,
   onEditBatch,
+  onNewBatch,
   onNewQuiz,
   onResults,
 }: {
@@ -48,6 +53,7 @@ export default function McqDashboardSummary({
   canCreate: boolean;
   canDelete: boolean;
   onEditBatch: (batch: McqBatchOption) => void;
+  onNewBatch: () => void;
   onNewQuiz: (kind: McqExamKind) => void;
   onResults: (batchId: string, quizId?: string) => void;
 }) {
@@ -56,6 +62,7 @@ export default function McqDashboardSummary({
   const [picker, setPicker] = useState<{ batch: McqBatchOption; kind: McqExamKind } | null>(null);
   const [classesBatch, setClassesBatch] = useState<McqBatchOption | null>(null);
   const [studentsBatch, setStudentsBatch] = useState<McqBatchOption | null>(null);
+  const [requestsBatch, setRequestsBatch] = useState<McqBatchOption | null>(null);
   const [columns, setColumns] = useState(1);
   const [sort, setSort] = useState<McqNameSort>("name-asc");
   const batches = useGetMcqBatchesQuery({ page, sort }, { refetchOnMountOrArgChange: 60, refetchOnReconnect: true });
@@ -212,6 +219,27 @@ export default function McqDashboardSummary({
             <h2 className="text-xl font-semibold text-stone-900">Batch Summary</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {manage ? (
+              <Dialog.Root>
+                <Dialog.Trigger className="secondary-button"><SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Filter</Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Backdrop className="fixed inset-0 z-[70] bg-stone-950/50 backdrop-blur-sm" />
+                  <Dialog.Popup className="fixed left-1/2 top-1/2 z-[80] flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xm border border-[#eadfca] bg-white shadow-2xl outline-none">
+                    <div className="flex items-center justify-between gap-3 border-b border-[#eadfca] bg-[#fbf3e6] px-5 py-4">
+                      <div><Dialog.Title className="text-lg font-semibold text-stone-900">Filter batches</Dialog.Title><Dialog.Description className="mt-1 text-sm text-stone-600">Choose the sort order and number of columns.</Dialog.Description></div>
+                      <Dialog.Close aria-label="Close filter" className="rounded-xm p-2 text-stone-600 transition hover:bg-white"><X className="size-5" /></Dialog.Close>
+                    </div>
+                    <div className="space-y-5 overflow-y-auto p-5">
+                      <McqNameSortControl label="batches" value={sort} onChange={(value) => { setSort(value); setPage(1); }} />
+                      <fieldset><legend className="mb-2 text-sm font-medium text-stone-700">Columns</legend><div className="flex flex-wrap gap-2">
+                        {[1, 2, 3, 4].map((n) => <button key={n} aria-label={`${n} column${n > 1 ? "s" : ""}`} title={`${n} column${n > 1 ? "s" : ""}`} aria-pressed={columns === n} onClick={() => setColumns(n)} type="button" className={`flex h-9 min-w-9 items-center justify-center rounded-xm border px-2 text-xs font-semibold transition ${columns === n ? "border-amber-700 bg-amber-800 text-white shadow-sm" : "border-[#e7dbc7] bg-white text-stone-600 hover:border-amber-500"}`}><span aria-hidden="true" className="flex h-4 w-5 gap-px">{Array.from({ length: n }, (_, index) => <span key={index} className="h-full min-w-0 flex-1 border border-current" />)}</span></button>)}
+                      </div></fieldset>
+                    </div>
+                    <div className="border-t border-[#eadfca] bg-[#faf6ef] px-5 py-3"><Dialog.Close className="secondary-button">Done</Dialog.Close></div>
+                  </Dialog.Popup>
+                </Dialog.Portal>
+              </Dialog.Root>
+            ) : <>
             <McqNameSortControl
               label="batches"
               value={sort}
@@ -238,6 +266,9 @@ export default function McqDashboardSummary({
                 </span>
               </button>
             ))}
+            </>}
+            {manage && canCreate && MCQ_KINDS.map((kind) => <button key={kind} className="secondary-button" onClick={() => onNewQuiz(kind)} type="button"><Plus className="h-4 w-4" /> Create {MCQ_TYPES[kind].action}</button>)}
+            {manage && canCreate && <button className="primary-button sm:ml-2" onClick={onNewBatch} type="button"><Plus className="h-4 w-4" /> New batch</button>}
           </div>
         </div>
         {batches.error && <McqError error={batches.error} retry={() => void batches.refetch()} />}
@@ -260,99 +291,46 @@ export default function McqDashboardSummary({
               key={batch.id}
               className="@container flex min-w-0 flex-col overflow-hidden rounded-xm border border-[#eadfca] bg-white shadow-[0_12px_30px_-22px_rgba(120,53,15,.5)] transition hover:border-amber-400 hover:shadow-lg"
             >
-              <div className="bg-gradient-to-br from-[#f4dfc7] via-[#f7e8d5] to-[#f9efdf] p-3 text-stone-900">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="min-w-0 break-words text-lg font-semibold leading-snug">{batch.title}</h3>
-                  {manage && canUpdate && (
-                    <button
-                      aria-label={`Edit ${batch.title}`}
-                      className="shrink-0 rounded-xm p-2 text-amber-900 transition hover:bg-white/60 hover:text-amber-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
-                      onClick={() => onEditBatch(batch)}
-                      type="button"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-700">
-                  <span>Start: {batch.startDate || "Not set"}</span><span>End: {batch.endDate || "Not set"}</span>
-                  <span>Fee per student: {batch.studentFee == null ? "Not set" : `৳${batch.studentFee.toLocaleString()}`}</span>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                  <button type="button" onClick={() => setStudentsBatch(batch)} className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline"><UsersRound className="size-4" /> View students</button>
-                  {manage && <button type="button" onClick={() => setClassesBatch(batch)} className="font-semibold text-amber-900 hover:underline">Classes & PDFs</button>}
-                  <span className="text-xs text-stone-600">Top performer: {batch.topStudent?.name ?? "No results yet"}{batch.topStudent ? ` (${Math.round(batch.topStudent.average)}%)` : ""}</span>
-                </div>
-              </div>
-              <div className="flex flex-1 flex-col p-3">
-                <div className={manage ? "mb-4 space-y-2" : "space-y-2"}>
-                  {MCQ_KINDS.map((kind) => (
-                    <AssessmentSection
-                      key={kind}
-                      kind={kind}
-                      batchId={batch.id}
-                      batchCode={batch.shortCode}
-                      quizzes={options.currentData ?? []}
-                      manage={manage && canUpdate}
-                      showLinks
-                      sort={sort}
-                      busy={assigning.isLoading}
-                      onChoose={() => setPicker({ batch, kind })}
-                      onRemove={(id) => void remove(id, batch.id)}
-                      onResults={onResults}
-                    />
-                  ))}
-                </div>
-                {!manage && (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#f0e8db] pt-3 text-xs text-stone-600">
-                    <span>
-                      {batch.quizCount} assessments · {batch.questionCount} questions · {batch.completedAttempts}{" "}
-                      submissions
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onResults(batch.id)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 hover:underline"
-                    >
-                      View batch results <ArrowRight className="size-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-                {manage && (
-                  <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[#f0e8db] pt-4">
-                    <button
-                      className="inline-flex items-center gap-1.5 py-2 text-xs font-semibold text-amber-900 hover:underline"
-                      onClick={() => onResults(batch.id)}
-                      type="button"
-                    >
-                      View batch results <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <div className="ml-auto">
-                      <McqBatchDownload batch={batch} />
+              <div className={manage ? "grid min-w-0 grid-cols-1" : "contents"}>
+                <div className={manage ? "flex min-w-0 flex-col overflow-hidden bg-[#fffaf2] @sm:flex-row" : "contents"}>
+                  {manage && <div className="relative h-56 w-full shrink-0 bg-[#fffaf0] @sm:h-auto @sm:min-h-56 @sm:w-2/5"><Image alt={batch.imageUrl ? `${batch.title} batch` : ""} src={batch.imageUrl || "/images/all-pages-placeholder.png"} fill sizes="(max-width: 768px) 100vw, 480px" className={batch.imageUrl ? "object-contain" : "object-cover"} unoptimized /></div>}
+                  <div className={manage ? "min-w-0 flex-1 p-5 text-stone-900 @sm:p-6" : "bg-gradient-to-br from-[#f4dfc7] via-[#f7e8d5] to-[#f9efdf] p-3 text-stone-900"}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0"><h3 className="break-words text-lg font-semibold leading-snug">{batch.title}</h3>{manage && batch.courseTitle && <p className="mt-1 break-words text-sm text-stone-600">{batch.courseTitle}</p>}<p className="mt-2 text-xs text-stone-600">Start: {batch.startDate || "Not set"}{!manage && ` · End: ${batch.endDate || "Not set"}`} · Fee per student: {batch.studentFee == null ? "Not set" : `৳${batch.studentFee.toLocaleString()}`}</p></div>
+                      {manage && <div className="flex shrink-0 items-center"><McqBatchDetails batch={batch} canUpdate={canUpdate} />{canUpdate && <button aria-label={`Edit ${batch.title}`} className="shrink-0 rounded-xm p-2 text-amber-900 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800" onClick={() => onEditBatch(batch)} type="button"><Pencil className="h-4 w-4" /></button>}</div>}
                     </div>
+                    {manage && <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#eadfca] pt-4">
+                <button className="cursor-pointer rounded-xm border border-amber-300 bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-950 transition duration-700 hover:border-amber-500 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800" onClick={() => onResults(batch.id)} type="button">View batch results</button>
+                <button className="cursor-pointer rounded-xm border border-[#dfcfb3] bg-[#fffaf3] px-3 py-2 text-xs font-semibold text-stone-800 transition duration-700 hover:border-amber-400 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800" onClick={() => setStudentsBatch(batch)} type="button">View students</button>
+                <button className="cursor-pointer rounded-xm border border-[#dfcfb3] bg-[#fffaf3] px-3 py-2 text-xs font-semibold text-stone-800 transition duration-700 hover:border-amber-400 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800" onClick={() => setClassesBatch(batch)} type="button">Classes & PDFs</button>
+                <button className="cursor-pointer rounded-xm border border-[#dfcfb3] bg-[#fffaf3] px-3 py-2 text-xs font-semibold text-stone-800 transition duration-700 hover:border-amber-400 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800" onClick={() => setRequestsBatch(batch)} type="button">Enrollment requests</button>
+                <McqBatchDownload batch={batch} />
+                    </div>}
+                    {!manage && batch.courseTitle && <p className="mt-2 break-words text-sm font-semibold">{batch.courseTitle}</p>}
+                    {!manage && batch.courseDescription && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-stone-700">{batch.courseDescription}</p>}
+                    {!manage && (batch.courseDuration || batch.displayBatchSize) && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-700">{batch.courseDuration && <span>Course duration: {batch.courseDuration}</span>}{batch.displayBatchSize && <span>Batch size: {batch.displayBatchSize}</span>}</div>}
+                    {!manage && <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><button type="button" onClick={() => setStudentsBatch(batch)} className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline"><UsersRound className="size-4" /> View students</button><span className="sm:ml-auto text-xs text-stone-600">Top performer: {batch.topStudent?.name ?? "No results yet"}{batch.topStudent ? ` (${Math.round(batch.topStudent.average)}%)` : ""}</span></div>}
                   </div>
-                )}
+                </div>
+                <div className={manage ? "min-w-0 border-t border-[#d5e6d9] bg-[#f4faf5] p-4 sm:p-5" : "flex flex-1 flex-col p-3"}>
+                  {manage && <h4 className="mb-3 text-sm font-semibold text-emerald-900">Assessments</h4>}
+                  <div className="space-y-2">
+                    {MCQ_KINDS.map((kind) => (
+                      <AssessmentSection key={kind} kind={kind} batchId={batch.id} batchCode={batch.shortCode} quizzes={options.currentData ?? []} manage={manage && canUpdate} cardStyle={manage} showLinks sort={sort} busy={assigning.isLoading} onChoose={() => setPicker({ batch, kind })} onRemove={(id) => void remove(id, batch.id)} onResults={onResults} />
+                    ))}
+                  </div>
+                  {!manage && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#f0e8db] pt-3 text-xs text-stone-600"><span>{batch.quizCount} assessments · {batch.questionCount} questions · {batch.completedAttempts} submissions</span><button type="button" onClick={() => onResults(batch.id)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 hover:underline">View batch results <ArrowRight className="size-4" aria-hidden="true" /></button></div>}
+                </div>
               </div>
+
             </article>
           ))}
         </div>
         <McqPagination page={page} pageSize={25} total={batches.currentData?.total ?? 0} onChange={setPage} />
-        <p className="text-xs text-stone-500">
-          Shared assessments appear in every assigned batch. Participation and performance reflect submissions made
-          through each batch’s links.
-        </p>
-        {manage && canCreate && (
-          <div className="flex flex-wrap gap-2">
-            {MCQ_KINDS.map((kind) => (
-              <button key={kind} className="secondary-button" onClick={() => onNewQuiz(kind)} type="button">
-                <Plus className="h-4 w-4" /> Create {MCQ_TYPES[kind].action}
-              </button>
-            ))}
-          </div>
-        )}
       </section>
       {classesBatch && <McqBatchClasses batch={classesBatch} onClose={() => setClassesBatch(null)} canCreate={canCreate} canUpdate={canUpdate} canDelete={canDelete} />}
-      {studentsBatch && <McqBatchStudents batch={studentsBatch} onClose={() => setStudentsBatch(null)} />}
+      {studentsBatch && <McqBatchStudents batch={studentsBatch} canUpdate={canUpdate} onClose={() => setStudentsBatch(null)} />}
+      {requestsBatch && <McqEnrollmentRequests batch={requestsBatch} canUpdate={canUpdate} onClose={() => setRequestsBatch(null)} />}
       {manage && canUpdate && picker && (
         <McqAssessmentPicker
           batch={picker.batch}
@@ -373,6 +351,7 @@ function AssessmentSection({
   batchCode,
   quizzes,
   manage,
+  cardStyle = false,
   showLinks,
   sort,
   busy,
@@ -385,6 +364,7 @@ function AssessmentSection({
   batchCode?: string;
   quizzes: McqQuizOption[];
   manage: boolean;
+  cardStyle?: boolean;
   showLinks: boolean;
   sort: McqNameSort;
   busy: boolean;
@@ -407,10 +387,10 @@ function AssessmentSection({
         );
   const currentPage = Math.min(assessmentPage, Math.max(1, Math.ceil(assigned.length / 25)));
   return (
-    <details className="group border-b border-[#eee2d1] px-1 transition open:bg-white">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-2 text-sm font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
+    <details className={cardStyle ? "group rounded-xm border border-[#dce9dd] bg-white px-3 shadow-sm transition hover:border-emerald-300 open:border-emerald-300" : "group border-b border-[#eee2d1] px-1 transition open:bg-white"}>
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 py-2 text-sm font-semibold text-stone-800 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xm bg-[#f5e8d5] text-amber-800">
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xm ${cardStyle ? "bg-emerald-50 text-emerald-800" : "bg-[#f5e8d5] text-amber-800"}`}>
             <Icon className="h-4 w-4" aria-hidden="true" />
           </span>
           {MCQ_TYPES[kind].plural}

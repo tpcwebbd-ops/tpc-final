@@ -8,11 +8,13 @@
 
 "use client";
 
+
 import Image from "next/image";
 import { useMemo, useState } from "react";
 
 import { UploadButton } from "@/app/api/lib/uploadthing";
 import { iconMap } from "@/components/all-icons/all-icons";
+import { LoadingState } from "@/components/ui/loading-state";
 import { useCreateMediaMutation, useGetMediaQuery } from "@/redux/features/dashboard/media/mediaSlice";
 
 const PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -45,7 +47,7 @@ export default function ProfilePictureModal({
   const visible = images.slice((Math.min(page, totalPages) - 1) * pageSize, Math.min(page, totalPages) * pageSize);
   async function upload(result: { name: string; ufsUrl: string; key: string }[] | undefined) {
     const file = result?.[0];
-    if (!file) return;
+    if (!file) { setUploading(false); return; }
     setError("");
     setUploading(true);
     try {
@@ -65,6 +67,7 @@ export default function ProfilePictureModal({
   }
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/35 p-4 backdrop-blur-sm">
+      {(isLoading || uploading) && <LoadingState label={uploading ? "Uploading image" : "Loading images"} overlay />}
       <section
         aria-modal="true"
         className="w-full max-w-3xl animate-[modal-enter_.7s_cubic-bezier(.22,1,.36,1)] overflow-hidden rounded-sm bg-[#fffaf0] shadow-2xl"
@@ -112,8 +115,9 @@ export default function ProfilePictureModal({
               }}
               content={{ button: uploading ? "Uploading…" : "Upload" }}
               endpoint="imageUploader"
+              onUploadBegin={() => setUploading(true)}
               onClientUploadComplete={(result) => void upload(result)}
-              onUploadError={() => setError("Could not upload the picture. Please try again.")}
+              onUploadError={() => { setUploading(false); setError("Could not upload the picture. Please try again."); }}
             />
           </div>
           {error && (

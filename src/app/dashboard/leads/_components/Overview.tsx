@@ -7,11 +7,13 @@
 
 "use client";
 
+
 import Link from "next/link";
 import { useState } from "react";
 
 import { Icon } from "@/components/all-icons/all-icons";
 import { toast } from "@/components/ui/global-toast";
+import { LoadingState } from "@/components/ui/loading-state";
 import { leadCan, leadIsManager } from "@/lib/dashboard/leads";
 import { useDashboardPermissions } from "@/lib/dashboard/use-dashboard-permissions";
 import {
@@ -25,7 +27,6 @@ import {
   Action,
   EmptyState,
   errorMessage,
-  LeadsSkeleton,
   PageHeading,
   Pagination,
   useRefreshCooldown,
@@ -220,7 +221,7 @@ export default function Overview() {
           <EmptyState icon="AlertCircle" title="Could not load overview" description={errorMessage(error)} />
         </div>
       ) : isLoading || !data ? (
-        <LeadsSkeleton />
+        <LoadingState label="Loading leads overview" overlay />
       ) : (
         <>
           {canViewDistribution ? (

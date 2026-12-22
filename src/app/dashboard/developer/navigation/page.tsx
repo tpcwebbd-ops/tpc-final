@@ -8,6 +8,7 @@
 
 "use client";
 
+
 import { Download, Eye, RefreshCw, Settings, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -16,6 +17,7 @@ import { authClient } from "@/app/api/lib/auth-client";
 import { iconMap } from "@/components/all-icons/all-icons";
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/ui/loading-state";
 import { Switch } from "@/components/ui/switch";
 import { downloadNavigationZip } from "@/lib/navigation-export";
 
@@ -785,6 +787,7 @@ function EditDialog({
 }) {
   return (
     <div className="fixed inset-0 z-[90] grid place-items-center bg-stone-950/30 p-4 backdrop-blur-sm">
+      {busy && <LoadingState label="Saving navigation" overlay />}
       <section
         aria-modal="true"
         className="max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-sm border border-[#eadfca] bg-white p-4 shadow-2xl"

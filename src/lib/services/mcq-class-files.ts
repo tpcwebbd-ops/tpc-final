@@ -29,14 +29,28 @@ export async function listBatchClasses(batchId: string) {
   const items = await batchClasses().find({ batchId }).sort({ createdAt: 1, _id: 1 }).toArray();
   return items.map(({ _id, ...item }) => ({ id: _id, ...item }));
 }
-export async function createBatchClass(batchId: string, value: unknown) {
+function classDetails(date: unknown, video: unknown) {
+  const result: { classDate?: string | null; videoUrl?: string | null } = {};
+  if (date !== undefined) {
+    if (date !== null && date !== "" && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) throw new McqExamError(400, "Enter a valid class date.");
+    result.classDate = date ? String(date) : null;
+  }
+  if (video !== undefined) {
+    if (video !== null && typeof video !== "string") throw new McqExamError(400, "Enter a valid HTTPS video link.");
+    const value = typeof video === "string" ? video.trim() : "";
+    try { if (value && (value.length > 2048 || new URL(value).protocol !== "https:")) throw new Error(); } catch { throw new McqExamError(400, "Enter a valid HTTPS video link."); }
+    result.videoUrl = value || null;
+  }
+  return result;
+}
+export async function createBatchClass(batchId: string, value: unknown, date?: unknown, video?: unknown) {
   await requireBatch(batchId);
-  const item = { _id: randomUUID(), batchId, title: title(value), createdAt: new Date().toISOString(), pdfs: [] };
+  const item = { _id: randomUUID(), batchId, title: title(value), ...classDetails(date, video), createdAt: new Date().toISOString(), pdfs: [] };
   await batchClasses().insertOne(item);
   return { id: item._id, ...item };
 }
-export async function renameBatchClass(batchId: string, classId: string, value: unknown) {
-  const result = await batchClasses().updateOne({ _id: id(classId), batchId: id(batchId) }, { $set: { title: title(value) } });
+export async function renameBatchClass(batchId: string, classId: string, value: unknown, date?: unknown, video?: unknown) {
+  const result = await batchClasses().updateOne({ _id: id(classId), batchId: id(batchId) }, { $set: { title: title(value), ...classDetails(date, video) } });
   if (!result.matchedCount) throw new McqExamError(404, "Class not found in this batch.");
 }
 export async function removeBatchClass(batchId: string, classId: string) {

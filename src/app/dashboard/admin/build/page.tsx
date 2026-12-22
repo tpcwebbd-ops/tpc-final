@@ -7,11 +7,13 @@
 */
 "use client";
 
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { BuildItem, BuildTarget } from "@/app/api/dashboard/build/v1/route";
 import { iconMap } from "@/components/all-icons/all-icons";
 import { Button } from "@/components/ui/button";
+import { LoadingState as GlobalLoadingState } from "@/components/ui/loading-state";
 
 type BuildResponse = { cooldowns: Record<string, string | null>; items?: BuildItem[]; error?: string };
 type ToastState = { message: string; error?: boolean } | null;
@@ -177,6 +179,7 @@ export default function BuildPage() {
 }
 
 function LoadingState({ error, onRetry }: { error: string | null; onRetry: () => Promise<void> }) {
+  if (!error) return <GlobalLoadingState label="Loading build status" overlay />;
   return (
     <main className="grid min-h-[calc(100vh-65px)] flex-1 place-items-center bg-[#fffaf0] p-4">
       <section className="w-full max-w-sm rounded-sm border border-[#eadfca] bg-white p-8 text-center shadow-[0_20px_60px_-35px_rgba(120,53,15,.32)]">

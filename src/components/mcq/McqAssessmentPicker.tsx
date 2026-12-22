@@ -1,11 +1,13 @@
 /* setting up the paginated batch assessment picker */
 "use client";
 
+
 import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
 import { Check, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { LoadingState } from "@/components/ui/loading-state";
 import {
   MCQ_CHOICE_PAGE_SIZE,
   MCQ_KINDS,
@@ -102,6 +104,7 @@ export default function McqAssessmentPicker({ batch, initialKind, onAdd, onClose
             </Dialog.Close>
           </footer>
         </Dialog.Popup>
+        {pending && <LoadingState label="Adding assessment" overlay />}
       </Dialog.Portal>
     </Dialog.Root>
   );

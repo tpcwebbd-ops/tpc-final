@@ -8,5 +8,5 @@
 import { LoadingState } from "@/components/ui/loading-state";
 
 export default function DeveloperDashboardLoading() {
-  return <LoadingState label="Loading developer dashboard" />;
+  return <LoadingState label="Loading developer dashboard" overlay />;
 }

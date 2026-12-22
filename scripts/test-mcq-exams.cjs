@@ -448,11 +448,111 @@ async function finish(exam, token, registration = register(), batchCode) {
     await service.assignMcqExam(monthly.id, b.id, "remove");
     assert.equal((await service.getMcqExam(monthly.id)).batchId, null);
   });
+  await check("batch weekly schedules persist independently and reject invalid days", async () => {
+    const a = await service.saveMcqBatch({ title: "Schedule A", studentFee: 2500 });
+    const b = await service.saveMcqBatch({ title: "Schedule B" });
+    const saved = await service.saveMcqBatchClassDays(a.id, [6, 1, 3]);
+    assert.deepEqual(saved.classDays, [1, 3, 6]);
+    assert.equal(saved.studentFee, 2500);
+    assert.deepEqual((await service.listMcqBatches(1)).items.find((item) => item.id === a.id).classDays, [1, 3, 6]);
+    assert.equal((await service.listMcqBatches(1)).items.find((item) => item.id === b.id).classDays, undefined);
+    assert.deepEqual((await service.saveMcqBatchClassDays(a.id, [])).classDays, []);
+    for (const days of [[7], [-1], [1, 1], ["1"], null])
+      await assert.rejects(() => service.saveMcqBatchClassDays(a.id, days), { status: 400 });
+    await assert.rejects(() => service.saveMcqBatchClassDays("missing-batch", [1]), { status: 404 });
+    const week = load("src/lib/dashboard/mcq-class-schedule.ts").classWeek;
+    assert.equal(week(new Date("2026-12-25T18:00:00Z"))[0].date, "2026-12-26");
+    assert.equal(week(new Date("2026-12-25T17:59:00Z"))[0].date, "2026-12-19");
+    assert.equal(week(new Date("2027-01-01T18:00:00Z"))[0].date, "2027-01-02");
+  });
+  await check("weekly schedule API requires authorization and PATCH", async () => {
+    let allowed = false;
+    let calls = 0;
+    const route = load("src/app/api/dashboard/mcq/v1/route.ts", {
+      "@/app/api/lib/mcq-exam-access": {
+        authorizeMcqAdmin: async () => allowed ? null : new Response("Forbidden", { status: 403 }),
+        mcqJson: (value) => Response.json(value),
+        mcqError: (error) => Response.json({ error: error.message }, { status: error.status ?? 500 }),
+      },
+      "@/lib/dashboard/mcq-exams": rules,
+      "@/lib/services/mcq-exams": { saveMcqBatchClassDays: async (id, days) => { calls++; return { id, classDays: days }; } },
+    });
+    const request = (method, body) => new Request("http://local?classDays=true", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    assert.equal((await route.PATCH(request("PATCH", { id: "b1", classDays: [1] }))).status, 403);
+    assert.equal(calls, 0);
+    allowed = true;
+    assert.equal((await route.POST(request("POST", { id: "b1", classDays: [1] }))).status, 400);
+    assert.equal((await route.PATCH(request("PATCH", { classDays: [1] }))).status, 400);
+    assert.equal((await route.PATCH(request("PATCH", { id: "b1", classDays: [1] }))).status, 200);
+    assert.equal(calls, 1);
+  });
+  await check("weekly schedule renders all seven days and respects edit permissions", async () => {
+    const Schedule = load("src/components/mcq/McqBatchSchedule.tsx", {
+      "@/components/ui/checkbox": { Checkbox: ({ onCheckedChange, ...props }) => React.createElement("input", { ...props, type: "checkbox", readOnly: true }) },
+      "@/components/ui/global-toast": { toast: {} },
+      "@/components/ui/loading-state": loading,
+      "@/lib/dashboard/mcq-class-schedule": load("src/lib/dashboard/mcq-class-schedule.ts"),
+      "@/redux/features/dashboard/mcq-exams/mcqExamsSlice": { useSaveMcqBatchClassDaysMutation: () => [() => {}, { isLoading: false }] },
+      "./mcq-ui": load("src/components/mcq/mcq-ui.tsx"),
+    }).default;
+    const view = (canUpdate) => renderToStaticMarkup(React.createElement(Schedule, { batch: { id: "a", title: "Batch A", classDays: [1, 6] }, canUpdate }));
+    assert.equal((view(true).match(/type="checkbox"/g) ?? []).length, 7);
+    assert.equal((view(true).match(/checked=""/g) ?? []).length, 2);
+    assert.equal((view(false).match(/<input[^>]*disabled=""/g) ?? []).length, 7);
+  });
+  await check("batch pictures persist, can be replaced or removed and reject unsafe URLs", async () => {
+    const batch = await service.saveMcqBatch({ title: "Picture batch", imageUrl: "https://example.test/image.png" });
+    assert.equal(batch.imageUrl, "https://example.test/image.png");
+    assert.equal((await service.saveMcqBatch({ title: "Renamed" }, batch.id)).imageUrl, batch.imageUrl);
+    assert.equal((await service.saveMcqBatch({ title: "Renamed", imageUrl: "/images/example.png" }, batch.id)).imageUrl, "/images/example.png");
+    assert.equal((await service.listMcqBatches(1)).items.find((item) => item.id === batch.id).imageUrl, "/images/example.png");
+    assert.equal((await service.saveMcqBatch({ title: "Renamed", imageUrl: null }, batch.id)).imageUrl, null);
+    for (const imageUrl of ["javascript:alert(1)", "//example.test/a.png", "http://example.test/a.png", "https://user:pass@example.test/a.png", "x".repeat(2049)])
+      await assert.rejects(() => service.saveMcqBatch({ title: "Bad", imageUrl }), { status: 400 });
+  });
+  await check("batch class times persist, validate and display in either format", async () => {
+    const batch = await service.saveMcqBatch({ title: "Time batch", startTime: "00:15", endTime: "13:45", timeFormat: "12" });
+    assert.equal(batch.startTime, "00:15");
+    assert.equal(batch.endTime, "13:45");
+    assert.equal(batch.timeFormat, "12");
+    const saved = await service.saveMcqBatch({ title: "Time batch", timeFormat: "24" }, batch.id);
+    assert.equal(saved.startTime, "00:15");
+    assert.equal(saved.endTime, "13:45");
+    assert.equal(saved.timeFormat, "24");
+    for (const bad of ["24:00", "12:60", "9:00", "12:00 PM", 23])
+      await assert.rejects(() => service.saveMcqBatch({ title: "Bad", startTime: bad }), { status: 400 });
+    await assert.rejects(() => service.saveMcqBatch({ title: "Bad", timeFormat: "other" }), { status: 400 });
+    const { formatBatchTime, default: Details } = load("src/components/mcq/McqBatchDetails.tsx", {
+      "@base-ui/react/dialog": { Dialog: { Root: ({ children }) => children, Trigger: "button", Portal: ({ children }) => children, Backdrop: "div", Popup: "div", Title: "h2", Description: "p", Close: "button" } },
+      "@/components/ui/loading-state": loading,
+      "./McqBatchSchedule": { default: ({ canUpdate }) => React.createElement("div", null, canUpdate ? "Editable weekdays" : "Read-only weekdays") },
+    });
+    assert.equal(formatBatchTime("00:15", "12"), "12:15 AM");
+    assert.equal(formatBatchTime("12:00", "12"), "12:00 PM");
+    assert.equal(formatBatchTime("13:45", "12"), "1:45 PM");
+    assert.equal(formatBatchTime("13:45", "24"), "13:45");
+    assert.equal(formatBatchTime(null), "Not set");
+    const html = renderToStaticMarkup(React.createElement(Details, { batch: { ...saved, courseTitle: "English", courseDescription: "Description" }, canUpdate: false }));
+    assert.match(html, /View Time batch/);
+    assert.match(html, /English/);
+    assert.match(html, /Description/);
+    assert.match(html, /00:15/);
+    assert.match(html, /13:45/);
+    assert.match(html, /Read-only weekdays/);
+  });
   await check("batch dates, per-student fee, and participant progress preserve identities and assignments", async () => {
-    const one = await service.saveMcqBatch({ title: "Progress A", startDate: "2026-01-01", endDate: "2026-12-31", studentFee: 15000 });
+    const one = await service.saveMcqBatch({ title: "Progress A", startDate: "2026-01-01", endDate: "2026-12-31", studentFee: 15000, courseTitle: "English Intensive Care", courseDescription: "ছোট ব্যাচে চর্চা।", courseDuration: "৩ মাস", displayBatchSize: "সর্বোচ্চ ১০ জন" });
     const two = await service.saveMcqBatch({ title: "Progress B" });
     const saved = await service.saveMcqBatch({ title: "Progress A edited" }, one.id);
     assert.equal(saved.studentFee, 15000);
+    assert.equal(saved.courseTitle, "English Intensive Care");
+    assert.equal(saved.courseDescription, "ছোট ব্যাচে চর্চা।");
+    assert.equal(saved.courseDuration, "৩ মাস");
+    assert.equal(saved.displayBatchSize, "সর্বোচ্চ ১০ জন");
+    const changed = await service.saveMcqBatch({ title: "Progress A edited", courseDescription: " Updated ", displayBatchSize: "" }, one.id);
+    assert.equal(changed.courseDescription, "Updated");
+    assert.equal(changed.displayBatchSize, null);
+    await assert.rejects(() => service.saveMcqBatch({ title: "Bad", courseDuration: "x".repeat(121) }), { status: 400 });
     assert.equal(saved.startDate, "2026-01-01");
     await assert.rejects(() => service.saveMcqBatch({ title: "Bad", endDate: "2025-01-01" }, one.id), { status: 400 });
     await assert.rejects(() => service.saveMcqBatch({ title: "Bad", studentFee: -1 }), { status: 400 });
@@ -602,6 +702,14 @@ async function finish(exam, token, registration = register(), batchCode) {
     assert.equal(both[1].quizzes.find((quiz) => quiz.id === privateQuiz.id).participation, "not-started");
     assert.ok(both[1].quizzes.some((quiz) => quiz.id === privateQuiz.id && quiz.url.endsWith(`?batch=${secondCode}`)));
     assert.deepEqual(await service.getMcqStudentBatches("01999999999"), []);
+    const original = attempts.rows.find((attempt) => attempt.mobile === "01987654321" && attempt.batchId === first.id);
+    const third = await service.saveMcqBatch({ title: "Student Batch C" });
+    attempts.rows.push({ ...clone(original), _id: "shared-phone-other-student", batchId: third.id, studentId: "999999", studentName: "Another student" });
+    try {
+      const linked = await service.getLinkedStudentBatches("01987654321", original.studentId);
+      assert.deepEqual(linked.map((item) => item.id), [first.id, second.id]);
+      assert.deepEqual((await service.getLinkedStudentBatches("01987654321", "999999")).map((item) => item.id), [third.id]);
+    } finally { attempts.rows = attempts.rows.filter((attempt) => attempt._id !== "shared-phone-other-student"); }
   });
   await check("student PDF contains every result over multiple pages", async () => {
     const drawn = [];
@@ -1520,6 +1628,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     const expected = [
       ["Summary", "summary"],
       ["Batch", "batch"],
+      ["Request", "request"],
       ["Practice Quiz", "practice-quiz"],
       ["Monthly Test", "monthly-test"],
       ["Word Book", "word-book"],
@@ -1553,10 +1662,12 @@ async function finish(exam, token, registration = register(), batchCode) {
       "@/components/mcq/McqBatchDialog": empty,
       "@/components/mcq/McqExamEditor": empty,
       "@/components/mcq/McqPdfImportDialog": empty,
-      "@/components/mcq/McqDashboardSummary": { default: ({ manage }) => manage ? "Batch content" : "Summary content" },
+      "@/components/mcq/McqDashboardSummary": { default: ({ manage, canCreate, onNewBatch }) => manage ? React.createElement("div", null, "Batch content", canCreate && React.createElement("button", { onClick: onNewBatch }, "New batch")) : "Summary content" },
       "@/components/mcq/McqLibrary": { default: ({ kind }) => "Library " + kind },
       "@/components/mcq/McqStudents": { default: () => "Students content" },
       "@/components/mcq/McqStudentSettings": { default: () => "Student settings" },
+      "@/components/mcq/McqRequests": { default: () => "Requests content" },
+      "@/lib/dashboard/permissions": { dashboardCan: () => false },
       "@/components/mcq/McqResults": { default: ({ initialBatch, initialQuiz }) => [initialBatch, initialQuiz].join("/") },
       "@/lib/dashboard/use-dashboard-permissions": {
         useDashboardPermissions: () => ({ can: (action) => action !== "create" || canCreate }),
@@ -1566,6 +1677,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     for (const [path, content, action] of [
       ["summary", "Summary content"],
       ["batch", "Batch content", "New batch"],
+      ["request", "Requests content"],
       ["practice-quiz", "Library practice", "New practice quiz"],
       ["monthly-test", "Library monthly", "New monthly test"],
       ["word-book", "Library workbook", "New Word Book"],
@@ -1622,6 +1734,9 @@ async function finish(exam, token, registration = register(), batchCode) {
       "./McqAssessmentPicker": {},
       "./McqBatchStudents": {},
       "./McqBatchClasses": {},
+      "./McqBatchDetails": {},
+      "./CourseDetails": {},
+      "./McqEnrollmentRequests": {},
       "./McqDownload": {},
       "./McqMoveDialog": {},
       "./McqResultView": {},
@@ -1730,6 +1845,9 @@ async function finish(exam, token, registration = register(), batchCode) {
       "./McqAssessmentPicker": { default: () => null },
       "./McqBatchStudents": { default: () => null },
       "./McqBatchClasses": { default: () => null },
+      "./McqBatchDetails": { default: () => React.createElement("button", { "aria-label": "View Batch One" }, "View") },
+      "./CourseDetails": { default: () => "View Details" },
+      "./McqEnrollmentRequests": { default: () => null },
       "./McqDownload": { McqBatchDownload: () => null },
       "./McqNameSort": load("src/components/mcq/McqNameSort.tsx"),
       "@/lib/dashboard/mcq-short-link": shortLinks,
@@ -1759,12 +1877,15 @@ async function finish(exam, token, registration = register(), batchCode) {
       }),
     );
     assert.ok(html.includes("Batch One"));
+    assert.ok(html.includes("New batch"));
     assert.ok(html.includes("View students"));
+    assert.ok(html.includes("View Batch One"));
     assert.ok(html.includes("Practice quizzes"));
     assert.ok(html.includes("Monthly tests"));
     assert.ok(html.includes("Word Book"));
     assert.equal((html.match(/Choose an assessment/g) ?? []).length, 3);
-    assert.equal((html.match(/aria-haspopup="dialog"/g) ?? []).length, 3);
+    assert.equal((html.match(/aria-haspopup="dialog"/g) ?? []).length, 4);
+    assert.match(html, /> Filter<\/button>/);
     assert.ok(!html.includes('<option value="">Choose an assessment'));
     assert.ok(html.includes('href="/q/B1/WQ1"'));
     assert.ok(html.includes("Create Word Book"));
@@ -2597,6 +2718,7 @@ async function finish(exam, token, registration = register(), batchCode) {
     };
     const MoveDialog = load("src/components/mcq/McqMoveDialog.tsx", {
       ...imports,
+      "@/components/ui/loading-state": loading,
       "@base-ui/react/dialog": {
         Dialog: { Root: ({ children }) => children, Portal: "div", Backdrop: "div", Popup: "div", Title: "h2", Description: "p", Close: "button" },
       },

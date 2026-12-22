@@ -25,6 +25,7 @@ export const mcqDashboardPaths = {
   home: quizHome,
   summary: `${quizHome}/summary`,
   batch: `${quizHome}/batch`,
+  request: `${quizHome}/request`,
   practice: `${quizHome}/${MCQ_TYPES.practice.path}`,
   monthly: `${quizHome}/${MCQ_TYPES.monthly.path}`,
   workbook: `${quizHome}/${MCQ_TYPES.workbook.path}`,
@@ -36,6 +37,7 @@ export const mcqDashboardPaths = {
 export const mcqSections = [
   { id: "summary", label: "Summary" },
   { id: "batch", label: "Batch" },
+  { id: "request", label: "Request" },
   ...MCQ_KINDS.map((id) => ({ id, label: MCQ_TYPES[id].title })),
   { id: "results", label: "Result" },
   { id: "students", label: "Students" },
@@ -156,7 +158,7 @@ export type McqPublicStudentBatch = {
   quizzes: { id: string; title: string; kind: McqExamKind; status: McqExamStatus; participation: "completed" | "in-progress" | "not-started"; url: string }[];
 };
 export type McqResultsPage = { items: McqAttemptSummary[]; total: number; participants: number; page: number };
-export type McqBatchOption = { id: string; title: string; shortCode?: string; startDate?: string | null; endDate?: string | null; studentFee?: number | null };
+export type McqBatchOption = { imageUrl?: string | null; classDays?: number[]; startTime?: string | null; endTime?: string | null; timeFormat?: "12" | "24"; id: string; title: string; shortCode?: string; startDate?: string | null; endDate?: string | null; studentFee?: number | null; courseTitle?: string | null; courseDescription?: string | null; courseDuration?: string | null; displayBatchSize?: string | null };
 export type McqBatchStudents = {
   available: Record<McqExamKind, number>;
   published: Record<McqExamKind, number>;

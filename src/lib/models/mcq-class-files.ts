@@ -14,7 +14,7 @@ import { GridFSBucket, ObjectId } from "mongodb";
 import { database } from "@/lib/db";
 
 export type ClassPdf = { id: string; name: string; size: number; createdAt: string };
-export type BatchClass = { _id: string; batchId: string; title: string; createdAt: string; pdfs: ClassPdf[] };
+export type BatchClass = { _id: string; batchId: string; title: string; classDate?: string | null; videoUrl?: string | null; createdAt: string; pdfs: ClassPdf[] };
 export const batchClasses = () => database().collection<BatchClass>("mcq_batch_classes");
 const bucket = () => new GridFSBucket(database(), { bucketName: "mcq_class_pdfs" });
 export async function storeClassPdf(bytes: Uint8Array, name: string, batchId: string, classId: string) {

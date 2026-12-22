@@ -258,12 +258,12 @@ function assign(flag, name, grants = {}) {
     for (const method of ["GET", "POST", "PATCH", "DELETE"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/practice-quiz/v1", method)).allowed, false);
     }
-    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students", "settings"]) {
+    for (const route of ["summary", "batch", "request", "practice-quiz", "monthly-test", "word-book", "result", "students", "settings"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/assessment/${route}`, "GET")).allowed, false);
     }
     assign("true", "Editor", { practicequiz: { ...permissions.emptyDashboardPermission, read: true, create: true } });
     assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/assessment", "GET")).allowed, true);
-    for (const route of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students", "settings"]) {
+    for (const route of ["summary", "batch", "request", "practice-quiz", "monthly-test", "word-book", "result", "students", "settings"]) {
       assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/assessment/${route}`, "GET")).allowed, true);
     }
     for (const resource of ["practice-quiz", "mcq"]) {
@@ -307,7 +307,7 @@ function assign(flag, name, grants = {}) {
         const { items, access } = await (await navigation()).json();
         assert.equal(items[0].id, "practicequiz");
         assert.equal(items[0].url, "/dashboard/assessment");
-        for (const section of ["summary", "batch", "practice-quiz", "monthly-test", "word-book", "result", "students", "settings"]) {
+        for (const section of ["summary", "batch", "request", "practice-quiz", "monthly-test", "word-book", "result", "students", "settings"]) {
           assert.equal((await auth.authorizeDashboardRequest(session, `/dashboard/assessment/${section}`, "GET")).allowed, true);
           assert.equal(permissions.dashboardCan(access, `/dashboard/assessment/${section}`, "delete"), false);
           assert.equal(quizSidebar.normalizeQuizSidebar({ id: section, url: `${oldHome}/${section}` }).url, `/dashboard/assessment/${section}`);
@@ -464,6 +464,120 @@ function assign(flag, name, grants = {}) {
       assert.deepEqual(leads.leadOwnershipFilter({ ...actor, bypassed: true }, true), { assignedTo: actor.email });
     },
   );
+  await check("My Class requires profile read access and linked PDF access stays within the student batch", async () => {
+    assign("true", "Student", {});
+    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/my-class", "GET")).allowed, false);
+    assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/my-class/v1/file", "GET")).allowed, false);
+    assign("true", "Student", { profile: { read: true } });
+    assert.equal((await auth.authorizeDashboardRequest(session, "/dashboard/my-class", "GET")).allowed, true);
+    assert.equal((await auth.authorizeDashboardRequest(session, "/api/dashboard/my-class/v1/file", "GET")).allowed, true);
+    let downloads = 0;
+    const rules = load("src/lib/dashboard/mcq-exams.ts");
+    const service = load("src/lib/services/student-classes.ts", {
+      "server-only": {},
+      "@/lib/dashboard/mcq-exams": rules,
+      "@/lib/models/auth": {},
+      "@/lib/models/mcq-exams": { mcqStudentIdsCollection: () => ({ findOne: async ({ _id }) => _id === "123456" ? { name: "Student A", mobile: "01700000000" } : null }) },
+      "@/lib/models/student-account-links": { studentAccountLinks: () => ({ findOne: async ({ _id }) => _id === "account-a" ? { studentId: "123456", batchIds: ["own"] } : null }) },
+      "@/lib/models/enrollment-requests": { enrollmentRequests: () => ({ find: () => ({ toArray: async () => [] }), findOne: async () => null }) },
+      "@/lib/services/mcq-exams": { getEnrolledStudentBatches: async (ids, id) => { assert.equal(id, "123456"); return ids.map((id) => ({ id, quizzes: [] })); } },
+      "@/lib/services/mcq-class-files": { listBatchClasses: async () => [], downloadBatchClassPdf: async () => { downloads++; return {}; } },
+    });
+    assert.equal(await service.linkedStudentClasses("unlinked"), null);
+    assert.deepEqual((await service.linkedStudentClasses("account-a")).batches.map((batch) => batch.id), ["own"]);
+    await assert.rejects(() => service.linkedStudentPdf("unlinked", "own", "class", "file"), { status: 404 });
+    await assert.rejects(() => service.linkedStudentPdf("account-a", "other", "class", "file"), { status: 404 });
+    await service.linkedStudentPdf("account-a", "own", "class", "file");
+    assert.equal(downloads, 1);
+  });
+  await check("student account linking requires explicit assessment update permission even in bypass mode", async () => {
+    let links = 0;
+    const route = load("src/app/api/dashboard/mcq/v1/student-link/route.ts", {
+      "@/app/api/lib/auth": { auth: { api: { getSession: async () => signedIn } } },
+      "@/app/api/lib/dashboard-authorization": auth,
+      "@/lib/dashboard/permissions": permissions,
+      "@/app/api/lib/mcq-exam-access": load("src/app/api/lib/mcq-exam-access.ts", { "@/app/api/lib/api-rate-limit": { rateLimitDistributed: async () => null }, "@/app/api/lib/auth": { auth: { api: { getSession: async () => signedIn } } }, "@/app/api/lib/dashboard-authorization": auth, "@/lib/dashboard/mcq-exams": load("src/lib/dashboard/mcq-exams.ts") }),
+      "@/lib/services/student-classes": { linkStudentAccount: async () => { links++; } },
+    });
+    const request = () => new Request("https://example.test/api/dashboard/mcq/v1/student-link", { method: "PATCH", body: JSON.stringify({ batchId: "b", studentId: "123456", email: "student@example.test", action: "link" }) });
+    signedIn = null; assert.equal((await route.PATCH(request())).status, 401);
+    signedIn = session;
+    assign("false", "Student", { profile: full }); assert.equal((await route.PATCH(request())).status, 403);
+    assign("true", "Editor", { practicequiz: { read: true } }); assert.equal((await route.PATCH(request())).status, 403);
+    assign("true", "Editor", { practicequiz: { read: true, update: true } }); assert.equal((await route.PATCH(request())).status, 200);
+    assert.equal(links, 1);
+  });
+  await check("enrollment requests can be reviewed once and grant only the approved batch", async () => {
+    const records = new Map();
+    const requests = {
+      insertOne: async (item) => { if (records.has(item._id)) { const e = new Error("duplicate"); e.code = 11000; throw e; } records.set(item._id, { ...item }); },
+      updateOne: async (filter, update) => { const item = records.get(filter._id); if (!item || item.status !== filter.status) return { modifiedCount: 0 }; Object.assign(item, update.$set); return { modifiedCount: 1 }; },
+      find: (filter) => ({ toArray: async () => [...records.values()].filter((row) => Object.entries(filter).every(([key, value]) => row[key] === value)), sort() { return this; } }),
+      findOne: async (filter) => [...records.values()].find((row) => Object.entries(filter).every(([key, value]) => row[key] === value)) ?? null,
+    };
+    const rules = load("src/lib/dashboard/mcq-exams.ts");
+    const service = load("src/lib/services/enrollment.ts", {
+      "server-only": {}, "@/lib/dashboard/mcq-exams": rules,
+      "@/lib/models/mcq-exams": { mcqBatchesCollection: () => ({ findOne: async ({ _id }) => _id === "batch-a" ? { _id } : null }) },
+      "@/lib/models/enrollment-requests": { enrollmentRequests: () => requests },
+      "@/lib/models/student-account-links": { studentAccountLinks: () => ({ findOne: async () => null }) },
+    });
+    const user = { id: "account-a", email: "student@example.test", name: "Student", emailVerified: true };
+    const details = { name: "  Student Name  ", mobile: "+880 1712345678", amount: 1500 };
+    await assert.rejects(() => service.requestEnrollment({ ...user, emailVerified: false }, "batch-a", details), { status: 403 });
+    await assert.rejects(() => service.requestEnrollment(user, "batch-a", { name: "", mobile: "01712345678" }), { status: 400 });
+    await assert.rejects(() => service.requestEnrollment(user, "batch-a", { name: "Student", mobile: "abc" }), { status: 400 });
+    await assert.rejects(() => service.requestEnrollment(user, "batch-a"), { status: 400 });
+    for (const amount of [-1, 1.5, "1500", 1_000_000_000]) await assert.rejects(() => service.requestEnrollment(user, "batch-a", { ...details, amount }), { status: 400 });
+    await service.requestEnrollment(user, "batch-a", details);
+    await assert.rejects(() => service.requestEnrollment(user, "batch-a", details), { status: 409 });
+    const [request] = await service.batchEnrollmentRequests("batch-a");
+    assert.equal(request.status, "pending");
+    assert.equal(request.name, "Student Name");
+    assert.equal(request.mobile, "01712345678");
+    assert.equal(request.amount, 1500);
+    await service.reviewEnrollment("batch-a", "account-a", "approved", "admin");
+    await assert.rejects(() => service.reviewEnrollment("batch-a", "account-a", "rejected", "admin"), { status: 409 });
+    const student = load("src/lib/services/student-classes.ts", {
+      "server-only": {}, "@/lib/dashboard/mcq-exams": rules, "@/lib/models/auth": {},
+      "@/lib/models/mcq-exams": { mcqStudentIdsCollection: () => ({ findOne: async () => null }) },
+      "@/lib/models/student-account-links": { studentAccountLinks: () => ({ findOne: async () => null }) },
+      "@/lib/models/enrollment-requests": { enrollmentRequests: () => requests },
+      "@/lib/services/mcq-exams": { getEnrolledStudentBatches: async (ids) => ids.map((id) => ({ id, quizzes: [] })) },
+      "@/lib/services/mcq-class-files": { listBatchClasses: async () => [], downloadBatchClassPdf: async () => "file" },
+    });
+    assert.deepEqual((await student.linkedStudentClasses(user.id)).batches.map((batch) => batch.id), ["batch-a"]);
+    assert.equal(await student.linkedStudentPdf(user.id, "batch-a", "class", "file"), "file");
+    await assert.rejects(() => student.linkedStudentPdf(user.id, "batch-b", "class", "file"), { status: 404 });
+    assert.equal(await student.linkedStudentClasses("another-user"), null);
+    const another = { ...user, id: "account-retry" };
+    await service.requestEnrollment(another, "batch-a", details);
+    await service.reviewEnrollment("batch-a", another.id, "rejected", "admin");
+    await assert.rejects(() => service.requestEnrollment(another, "batch-a", { name: "Updated" }), { status: 400 });
+    await service.requestEnrollment(another, "batch-a", { name: "Updated", mobile: "০১৭১২৩৪৫৬৭৮" });
+    assert.equal(records.get("batch-a:account-retry").status, "pending");
+    assert.equal(records.get("batch-a:account-retry").name, "Updated");
+    assert.equal(records.get("batch-a:account-retry").mobile, "01712345678");
+    assert.equal(records.get("batch-a:account-retry").amount, null);
+  });
+  await check("class date and video metadata validate and preserve existing fields", async () => {
+    const rows = [];
+    const rules = load("src/lib/dashboard/mcq-exams.ts");
+    const service = load("src/lib/services/mcq-class-files.ts", {
+      "server-only": {}, "@/lib/dashboard/mcq-exams": rules,
+      "@/lib/models/mcq-exams": { mcqBatchesCollection: () => ({ findOne: async () => ({ _id: "batch" }) }) },
+      "@/lib/models/mcq-class-files": { batchClasses: () => ({ insertOne: async (item) => { rows.push(item); }, updateOne: async (filter, update) => { const item = rows.find((row) => row._id === filter._id && row.batchId === filter.batchId); if (!item) return { matchedCount: 0 }; Object.assign(item, update.$set); return { matchedCount: 1 }; } }) },
+    });
+    const item = await service.createBatchClass("batch", "Class 1", "2026-12-22", "https://example.test/video");
+    assert.equal(item.classDate, "2026-12-22");
+    await service.renameBatchClass("batch", item.id, "Renamed");
+    assert.equal(rows[0].videoUrl, "https://example.test/video");
+    await assert.rejects(() => service.renameBatchClass("batch", item.id, "Class", "2026-02-30"), { status: 400 });
+    await assert.rejects(() => service.renameBatchClass("batch", item.id, "Class", "", "javascript:alert(1)"), { status: 400 });
+    await service.renameBatchClass("batch", item.id, "Class", "", "");
+    assert.equal(rows[0].classDate, null);
+    assert.equal(rows[0].videoUrl, null);
+  });
   console.log(`Dashboard authorization: ${passed} scenarios passed.`);
 })().catch((error) => {
   console.error(error);

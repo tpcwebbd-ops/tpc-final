@@ -8,7 +8,7 @@
 
 "use client";
 
-import { BookOpen, CalendarDays, ChartColumn, ClipboardCheck, Layers, NotebookPen, Settings, UsersRound } from "lucide-react";
+import { BookOpen, CalendarDays, ChartColumn, ClipboardCheck, Inbox, Layers, NotebookPen, Settings, UsersRound } from "lucide-react";
 
 import DashboardSectionGrid from "@/components/dashboard-ui/DashboardSectionGrid";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -18,6 +18,7 @@ import { useDashboardPermissions } from "@/lib/dashboard/use-dashboard-permissio
 const icons = {
   summary: ChartColumn,
   batch: Layers,
+  request: Inbox,
   practice: BookOpen,
   monthly: CalendarDays,
   workbook: NotebookPen,

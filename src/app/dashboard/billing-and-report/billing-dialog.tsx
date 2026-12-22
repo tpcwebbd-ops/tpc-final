@@ -9,6 +9,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { LoadingState } from "@/components/ui/loading-state";
 import { balance, billingToday, paymentMethods, type BatchBill, type Installment } from "@/lib/dashboard/billing";
 import { billingError, useSaveBatchBillMutation } from "@/redux/features/dashboard/billing/billingSlice";
 
@@ -157,6 +158,7 @@ export function BillingDialog({
           </button>
         </div>
       </form>
+      {isLoading && <LoadingState label="Saving billing" overlay />}
     </dialog>
   );
 }

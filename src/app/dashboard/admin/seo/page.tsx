@@ -8,11 +8,13 @@
 
 "use client";
 
+
 import { Eye, FilePenLine, Globe, Image as ImageIcon, Plus, Search, Trash2 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/ui/loading-state";
 import { Toast } from "@/components/ui/toast";
 import {
   useCreateSeoSettingsMutation,
@@ -133,6 +135,7 @@ export default function SeoSettingsPage() {
 
   return (
     <main className="min-h-full flex-1 bg-[#fffaf0] p-5 sm:p-8">
+      {(isLoading || pagesLoading) && <LoadingState label="Loading SEO settings" overlay />}
       <Toast error={notice?.error} message={notice?.text ?? ""} />
       <div className="mx-auto max-w-6xl">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -211,6 +214,7 @@ export default function SeoSettingsPage() {
         )}
       </div>
 
+      {saving && <LoadingState label="Saving SEO settings" overlay />}
       {editing && (
         <Modal title={editing.originalTarget ? "Edit SEO Settings" : "Add SEO Settings"} close={() => setEditing(null)}>
           <form className="grid gap-4" onSubmit={(event) => void save(event)}>

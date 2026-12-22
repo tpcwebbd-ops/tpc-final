@@ -233,6 +233,7 @@ function apiResourcePaths(pathname: string, method: string): string[] | null {
     media: ["/dashboard/media"],
     install: ["/dashboard/install"],
     profile: ["/dashboard/profile"],
+    "my-class": ["/dashboard/profile"],
     whatsapp: ["/dashboard/admin/whatsapp", "/dashboard/whatsapp"],
     topbanner: ["/dashboard/admin/topbanner", "/dashboard/admin/top-banner"],
     footer: ["/dashboard/admin/footer", "/dashboard/admin/footer-editor"],

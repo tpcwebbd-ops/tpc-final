@@ -5,10 +5,12 @@
 */
 "use client";
 
+
 import { Dialog } from "@base-ui/react/dialog";
 import { Copy, Download, FileUp, X } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 
+import { LoadingState } from "@/components/ui/loading-state";
 import { MCQ_TYPES, type McqExamKind, type McqQuestion } from "@/lib/dashboard/mcq-exams";
 import { createMcqDemoPdf, MCQ_PDF_REQUIREMENTS } from "@/lib/dashboard/mcq-pdf-demo";
 import { parseMcqPdfText, pdfItemsToText } from "@/lib/dashboard/mcq-pdf-import";
@@ -159,6 +161,7 @@ export default function McqPdfImportDialog({
             </button>
           </div>
         </Dialog.Popup>
+        {busy && <LoadingState label="Reading PDF" overlay />}
       </Dialog.Portal>
     </Dialog.Root>
   );

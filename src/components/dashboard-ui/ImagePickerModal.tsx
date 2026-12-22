@@ -8,11 +8,13 @@
 
 "use client";
 
+
 import Image from "next/image";
 import { useMemo, useState } from "react";
 
 import { UploadButton } from "@/app/api/lib/uploadthing";
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/ui/loading-state";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useCreateMediaMutation, useGetMediaQuery } from "@/redux/features/dashboard/media/mediaSlice";
 
@@ -55,7 +57,7 @@ export default function ImagePickerModal({
 
   async function saveUpload(result: { name: string; ufsUrl: string; key: string }[] | undefined) {
     const file = result?.[0];
-    if (!file) return;
+    if (!file) { setUploading(false); return; }
     setUploading(true);
     setUploadError("");
     try {
@@ -76,6 +78,7 @@ export default function ImagePickerModal({
 
   return (
     <div className="fixed inset-0 z-[110] grid place-items-center bg-stone-950/35 p-4 backdrop-blur-sm">
+      {(isLoading || uploading) && <LoadingState label={uploading ? "Uploading image" : "Loading images"} overlay />}
       <section
         aria-modal="true"
         aria-labelledby="image-picker-title"
@@ -120,6 +123,7 @@ export default function ImagePickerModal({
               }}
               content={{ button: uploading ? "Uploading…" : uploadLabel, allowedContent: "Images only" }}
               endpoint="imageUploader"
+              onUploadBegin={() => setUploading(true)}
               onClientUploadComplete={(result) => void saveUpload(result)}
               onUploadError={(error) => {
                 setUploading(false);
@@ -163,6 +167,7 @@ export default function ImagePickerModal({
                       className="aspect-square w-full object-contain p-2"
                       height={160}
                       src={item.url}
+                      unoptimized
                       width={160}
                     />
                     <span className="block truncate border-t border-stone-100 px-2 py-2 text-xs text-stone-600">

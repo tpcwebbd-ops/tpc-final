@@ -26,13 +26,15 @@ export function McqPagination({
   total,
   pageSize,
   onChange,
+  alwaysShow = false,
 }: {
   page: number;
   total: number;
   pageSize: number;
   onChange: (page: number) => void;
+  alwaysShow?: boolean;
 }) {
-  if (total <= pageSize && page === 1) return null;
+  if (!alwaysShow && total <= pageSize && page === 1) return null;
   return (
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-stone-600">
       <span>

@@ -8,6 +8,7 @@
 
 "use client";
 
+
 import { ChevronDown, ChevronsDown, ChevronsUp, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
@@ -15,6 +16,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { authClient } from "@/app/api/lib/auth-client";
 import { iconMap, iconOptions } from "@/components/all-icons/all-icons";
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
+import { LoadingState } from "@/components/ui/loading-state";
 import {
   useCreateSidebarMutation,
   useDeleteSidebarMutation,
@@ -137,6 +139,7 @@ export default function SidebarPage() {
     );
   return (
     <main className="flex-1 bg-[#fffaf0] px-4 py-8 sm:px-6 lg:px-10">
+      {(isLoading) && <LoadingState label="Loading sidebar" overlay />}
       {toast && (
         <div
           className={`fixed right-4 top-4 z-[60] rounded-sm px-4 py-3 text-sm font-medium text-white shadow-lg ${toast.type === "success" ? "bg-emerald-700" : "bg-red-700"}`}
@@ -217,6 +220,7 @@ function SidebarModal({
   const icons = iconOptions.filter((name) => name.toLowerCase().includes(search.toLowerCase()));
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/25 p-4 backdrop-blur-sm">
+      {busy && <LoadingState label="Saving sidebar" overlay />}
       <form
         className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-sm border border-[#eadfca] bg-[#fffaf0] p-5 shadow-2xl"
         onSubmit={(event) => void save(event)}

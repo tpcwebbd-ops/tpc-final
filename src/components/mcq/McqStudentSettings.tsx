@@ -318,6 +318,7 @@ function StudentDialog({
             </>
           )}
         </Dialog.Popup>
+        {isLoading && <LoadingState label="Saving student" overlay />}
       </Dialog.Portal>
     </Dialog.Root>
   );

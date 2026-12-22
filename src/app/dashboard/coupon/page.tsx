@@ -8,12 +8,14 @@
 
 "use client";
 
+
 import { Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { FormEvent, useState } from "react";
 
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/global-toast";
+import { LoadingState } from "@/components/ui/loading-state";
 import { Switch } from "@/components/ui/switch";
 import { type CouponInput } from "@/lib/dashboard/coupons";
 import {
@@ -77,6 +79,7 @@ export default function CouponPage() {
 
   return (
     <main className="min-h-[calc(100vh-65px)] flex-1 bg-[#fffaf0] px-4 py-6 sm:px-6 lg:px-10">
+      {(isLoading) && <LoadingState label="Loading coupons" overlay />}
       <section className="mx-auto max-w-6xl rounded-sm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -219,6 +222,7 @@ function CouponModal({
   }
   return (
     <div className="fixed inset-0 z-[90] grid place-items-center bg-stone-950/35 p-4" role="presentation">
+      {saving && <LoadingState label="Saving coupon" overlay />}
       <form
         className="w-full max-w-lg rounded-sm border border-[#eadfca] bg-white p-5 shadow-xl"
         onSubmit={(event) => void submit(event)}

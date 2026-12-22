@@ -8,10 +8,12 @@
 
 "use client";
 
+
 import { useCallback, useEffect, useState } from "react";
 import { FaWhatsapp } from "react-icons/fa";
 
 import { iconMap } from "@/components/all-icons/all-icons";
+import { LoadingState as GlobalLoadingState } from "@/components/ui/loading-state";
 
 type WhatsAppSettings = {
   number: string;
@@ -241,6 +243,7 @@ function WhatsAppEditor({ initialSettings: savedSettings, onRefresh }: { initial
 }
 
 function LoadingState({ error, onRetry }: { error: string | null; onRetry: () => Promise<void> }) {
+  if (!error) return <GlobalLoadingState label="Loading WhatsApp settings" overlay />;
   return (
     <main className="grid min-h-[calc(100vh-65px)] place-items-center bg-[#fffaf0] p-4">
       <section className="w-full max-w-sm rounded-sm border border-[#eadfca] bg-white p-8 text-center shadow-[0_20px_60px_-35px_rgba(120,53,15,.32)]">

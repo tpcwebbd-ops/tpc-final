@@ -1,1 +1,0 @@
-Look at the page '/dashboard/assessment/batch' and Update the Batch editor so I can edit 

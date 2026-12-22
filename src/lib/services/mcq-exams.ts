@@ -636,13 +636,44 @@ export async function saveMcqBatch(value: unknown, id?: string): Promise<McqBatc
   const body = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const title = typeof body.title === "string" ? body.title.trim() : "";
   if (!title || title.length > 120) throw new McqExamError(400, "Enter a batch name of up to 120 characters.");
-  const fields: { startDate?: string | null; endDate?: string | null; studentFee?: number | null } = {};
+  const fields: { imageUrl?: string | null; startTime?: string | null; endTime?: string | null; timeFormat?: "12" | "24"; startDate?: string | null; endDate?: string | null; studentFee?: number | null; courseTitle?: string | null; courseDescription?: string | null; courseDuration?: string | null; displayBatchSize?: string | null } = {};
+  for (const [key, limit] of [["courseTitle", 120], ["courseDescription", 1000], ["courseDuration", 120], ["displayBatchSize", 120]] as const) {
+    if (body[key] === undefined) continue;
+    const value = body[key];
+    if (value !== null && (typeof value !== "string" || value.trim().length > limit))
+      throw new McqExamError(400, `Enter a valid ${key} of up to ${limit} characters.`);
+    fields[key] = typeof value === "string" ? value.trim() || null : null;
+  }
+  if (body.imageUrl !== undefined) {
+    const imageUrl = body.imageUrl;
+    if (imageUrl === null || imageUrl === "") fields.imageUrl = null;
+    else {
+      if (typeof imageUrl !== "string" || imageUrl.length > 2048 || /[\u0000-\u001f\u007f]/.test(imageUrl))
+        throw new McqExamError(400, "Choose a valid batch image.");
+      const local = imageUrl.startsWith("/") && !imageUrl.startsWith("//") && !imageUrl.startsWith("/\\");
+      let remote = false;
+      try { const parsed = new URL(imageUrl); remote = parsed.protocol === "https:" && !parsed.username && !parsed.password; } catch { /* Local paths do not have a URL origin. */ }
+      if (!local && !remote) throw new McqExamError(400, "Choose a valid batch image.");
+      fields.imageUrl = imageUrl;
+    }
+  }
   for (const key of ["startDate", "endDate"] as const) {
     if (body[key] === undefined) continue;
     const date = body[key];
     if (date !== null && date !== "" && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date))
       throw new McqExamError(400, "Enter valid batch dates.");
     fields[key] = date ? String(date) : null;
+  }
+  for (const key of ["startTime", "endTime"] as const) {
+    if (body[key] === undefined) continue;
+    const time = body[key];
+    if (time !== null && time !== "" && (typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))
+      throw new McqExamError(400, "Enter a valid class time.");
+    fields[key] = time ? String(time) : null;
+  }
+  if (body.timeFormat !== undefined) {
+    if (body.timeFormat !== "12" && body.timeFormat !== "24") throw new McqExamError(400, "Choose a valid time format.");
+    fields.timeFormat = body.timeFormat;
   }
   if (body.studentFee !== undefined) {
     if (body.studentFee !== null && (typeof body.studentFee !== "number" || !Number.isSafeInteger(body.studentFee) || body.studentFee < 0 || body.studentFee > 999_999_999))
@@ -667,6 +698,21 @@ export async function saveMcqBatch(value: unknown, id?: string): Promise<McqBatc
   }
   const batch = { id: randomUUID(), title, ...fields, createdAt: now, updatedAt: now };
   await mcqBatchesCollection().insertOne({ _id: batch.id, ...batch });
+  return batch;
+}
+
+export async function saveMcqBatchClassDays(id: string, value: unknown): Promise<McqBatch> {
+  if (!Array.isArray(value) || value.some((day) => !Number.isInteger(day) || day < 0 || day > 6) || new Set(value).size !== value.length)
+    throw new McqExamError(400, "Choose valid class days without duplicates.");
+  await requireMcqBatch(id);
+  const saved = await mcqBatchesCollection().findOneAndUpdate(
+    { _id: id },
+    { $set: { classDays: [...value].sort((a, b) => a - b), updatedAt: new Date().toISOString() } },
+    { returnDocument: "after" },
+  );
+  if (!saved) throw new McqExamError(404, "Batch not found.");
+  const { _id, ...batch } = saved;
+  void _id;
   return batch;
 }
 
@@ -1800,10 +1846,22 @@ export async function getMcqStudentReport(mobile: string): Promise<McqStudentRep
 
 /** A batch is associated with a student only through their own recorded attempts. */
 export async function getMcqStudentBatches(mobile: string): Promise<McqPublicStudentBatch[]> {
+  return studentBatchesForIdentity(mobile);
+}
+
+export async function getLinkedStudentBatches(mobile: string, studentId: string): Promise<McqPublicStudentBatch[]> {
+  return studentBatchesForIdentity(mobile, studentId);
+}
+
+export async function getEnrolledStudentBatches(batchIds: string[], studentId?: string): Promise<McqPublicStudentBatch[]> {
+  return studentBatchesForIdentity(undefined, studentId, batchIds);
+}
+
+async function studentBatchesForIdentity(mobile?: string, studentId?: string, enrollmentBatchIds?: string[]): Promise<McqPublicStudentBatch[]> {
   const normalized = normalizeMcqMobile(mobile);
-  if (!normalized || normalized !== mobile) throw new McqExamError(400, "Provide a valid student mobile number.");
-  const attempts = await mcqAttemptsCollection().find({ mobile: normalized }).toArray();
-  const batchIds = [...new Set(attempts.flatMap((attempt) => attempt.batchId ? [attempt.batchId] : []))];
+  if (!enrollmentBatchIds && (!normalized || normalized !== mobile)) throw new McqExamError(400, "Provide a valid student mobile number.");
+  const attempts = studentId || !enrollmentBatchIds ? await mcqAttemptsCollection().find(studentId ? { studentId } : { mobile: normalized! }).toArray() : [];
+  const batchIds = enrollmentBatchIds ? [...new Set(enrollmentBatchIds)] : [...new Set(attempts.flatMap((attempt) => attempt.batchId ? [attempt.batchId] : []))];
   if (!batchIds.length) return [];
   const batches = await mcqBatchesCollection().find({ _id: { $in: batchIds } }).toArray();
   const coded = await Promise.all(batches.map((batch) => ensureShortCode(batch, "batch")));

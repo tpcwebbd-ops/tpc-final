@@ -8,11 +8,13 @@
 
 "use client";
 
+
 import Image from "next/image";
 import { useMemo, useState } from "react";
 
 import { UploadButton } from "@/app/api/lib/uploadthing";
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/ui/loading-state";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useCreateMediaMutation, useGetMediaQuery } from "@/redux/features/dashboard/media/mediaSlice";
 
@@ -49,7 +51,7 @@ export default function LogoMediaPicker({
   const visible = images.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   async function saveUpload(result: { name: string; ufsUrl: string; key: string }[] | undefined) {
     const file = result?.[0];
-    if (!file) return;
+    if (!file) { setUploading(false); return; }
     setUploading(true);
     try {
       await create({
@@ -66,6 +68,7 @@ export default function LogoMediaPicker({
   }
   return (
     <div className="fixed inset-0 z-[110] grid place-items-center bg-stone-950/35 p-4 backdrop-blur-sm">
+      {(isLoading || uploading) && <LoadingState label={uploading ? "Uploading image" : "Loading images"} overlay />}
       <section
         aria-modal="true"
         className="w-full max-w-3xl animate-[modal-enter_.7s_cubic-bezier(.22,1,.36,1)] overflow-hidden rounded-sm border border-[#eadfca] bg-[#fffaf0] shadow-2xl"
@@ -99,6 +102,7 @@ export default function LogoMediaPicker({
               }}
               content={{ button: uploading ? "Uploading…" : uploadLabel, allowedContent: "Images only" }}
               endpoint="imageUploader"
+              onUploadBegin={() => setUploading(true)}
               onClientUploadComplete={(result) => void saveUpload(result)}
               onUploadError={() => setUploading(false)}
             />

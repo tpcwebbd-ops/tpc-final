@@ -7,6 +7,7 @@
 
 "use client";
 
+
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 import { Icon } from "@/components/all-icons/all-icons";
@@ -14,6 +15,7 @@ import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/global-toast";
 import { Input } from "@/components/ui/input";
+import { LoadingState } from "@/components/ui/loading-state";
 import {
   normalizeLeadMobile,
   leadCan,
@@ -43,7 +45,6 @@ import {
   LeadAvatar,
   LeadsModal,
   LeadSelect,
-  LeadsSkeleton,
   Pagination,
   PageHeading,
   RecordSelect,
@@ -539,7 +540,7 @@ export default function Query({ kind, mine = false }: { kind: LeadKind; mine?: b
             <EmptyState icon="AlertCircle" title="Could not load records" description={errorMessage(error)} />
           </div>
         ) : isLoading || (isFetching && !result) ? (
-          <LeadsSkeleton />
+          <LoadingState label="Loading leads" overlay />
         ) : (
           <>
             <div className="overflow-x-auto">

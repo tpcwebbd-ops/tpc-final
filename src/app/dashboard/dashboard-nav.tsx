@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { authClient } from "@/app/api/lib/auth-client";
 import { iconMap } from "@/components/all-icons/all-icons";
+import { dashboardCan } from "@/lib/dashboard/permissions";
 import { useGetSidebarsQuery } from "@/redux/features/dashboard/sidebars/sidebarSlice";
 import { type SidebarItem } from "@/redux/features/dashboard/types";
 
@@ -125,8 +126,13 @@ export function DashboardNav() {
     refetchOnReconnect: true,
   });
   const items = useMemo(
-    () => createTree(!sessionPending && session && !isError ? (data?.items ?? []) : []),
-    [data?.items, isError, session, sessionPending],
+    () => {
+      const rows = !sessionPending && session && !isError ? [...(data?.items ?? [])] : [];
+      if (dashboardCan(data?.navigationAccess, "/dashboard/profile", "read") && !rows.some((item) => item.url === "/dashboard/my-class"))
+        rows.push({ id: "my-class-link", name: "My Class", url: "/dashboard/my-class", icon: "BookOpen", parentId: null, position: rows.length });
+      return createTree(rows);
+    },
+    [data?.items, data?.navigationAccess, isError, session, sessionPending],
   );
   const expanded = !collapsed;
   const navigationLoading = sessionPending || isLoading || (isFetching && !data);

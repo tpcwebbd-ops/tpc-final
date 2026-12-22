@@ -35,6 +35,7 @@ export const emptyDashboardPermission: DashboardPermission = {
 
 export function dashboardPaths(path: string) {
   const aliases: Record<string, string[]> = {
+    "/dashboard/my-class": ["/dashboard/profile"],
     "/dashboard/admin/role": ["/dashboard/developer/role"],
     "/dashboard/developer/role": ["/dashboard/admin/role"],
     "/dashboard/admin/whatsapp": ["/dashboard/whatsapp"],
@@ -48,6 +49,7 @@ export function dashboardPaths(path: string) {
     "/dashboard/profile",
     "/dashboard/assessment",
   ].filter((parent) => path.startsWith(`${parent}/`));
+  if (path.startsWith("/dashboard/my-class/")) parents.push("/dashboard/profile");
   return [path, ...(aliases[path] ?? []), ...parents];
 }
 

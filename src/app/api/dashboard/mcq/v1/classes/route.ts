@@ -19,7 +19,8 @@ export async function GET(request: Request) {
     if (classId && fileId) {
       const { pdf, bytes } = await downloadBatchClassPdf(batchId, classId, fileId);
       const name = encodeURIComponent(pdf.name).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-      return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="document.pdf"; filename*=UTF-8''${name}`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
+      const disposition = params.get("view") === "inline" ? "inline" : "attachment";
+      return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `${disposition}; filename="document.pdf"; filename*=UTF-8''${name}`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
     }
     return mcqJson(await listBatchClasses(batchId));
   } catch (error) { return mcqError(error); }
@@ -49,13 +50,13 @@ export async function POST(request: Request) {
       return mcqJson(await uploadBatchClassPdf(String(form.get("batchId") || ""), String(form.get("classId") || ""), form.get("file") as File), 201);
     }
     const body = await request.json();
-    return mcqJson(await createBatchClass(body.batchId, body.title), 201);
+    return mcqJson(await createBatchClass(body.batchId, body.title, body.classDate, body.videoUrl), 201);
   } catch (error) { return mcqError(error); }
 }
 export async function PATCH(request: Request) {
   try {
     const denied = await authorizeMcqAdmin(request); if (denied) return denied;
-    const body = await request.json(); await renameBatchClass(body.batchId, body.classId, body.title); return mcqJson({ success: true });
+    const body = await request.json(); await renameBatchClass(body.batchId, body.classId, body.title, body.classDate, body.videoUrl); return mcqJson({ success: true });
   } catch (error) { return mcqError(error); }
 }
 export async function DELETE(request: Request) {

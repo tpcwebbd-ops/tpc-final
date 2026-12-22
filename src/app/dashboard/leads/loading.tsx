@@ -4,7 +4,8 @@
 | @author: Codex
 |-----------------------------------------
 */
-import { LeadsSkeleton } from "./_components/ui";
+import { LoadingState } from "@/components/ui/loading-state";
+
 export default function Loading() {
-  return <LeadsSkeleton />;
+  return <LoadingState label="Loading leads" overlay />;
 }

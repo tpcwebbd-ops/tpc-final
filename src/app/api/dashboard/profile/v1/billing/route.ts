@@ -7,6 +7,7 @@
 import { rateLimitDistributed } from "@/app/api/lib/api-rate-limit";
 import { auth } from "@/app/api/lib/auth";
 import { authorizeDashboardRequest } from "@/app/api/lib/dashboard-authorization";
+import { getProfileBilling } from "@/lib/services/profile-billing";
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "private, no-store" } });
 export async function GET(request: Request) {
@@ -17,7 +18,10 @@ export async function GET(request: Request) {
   const access = await authorizeDashboardRequest(session, "/api/dashboard/profile/v1", "GET");
   if (!access.allowed) return json({ error: access.state.message ?? "Access denied." }, 403);
 
-  // Profile IDs and quiz IDs are allocated independently. There is currently no
-  // verified account-to-quiz-student link, so no billing query is safe here.
-  return json({ status: "unlinked" });
+  try {
+    return json(await getProfileBilling(session.user.id));
+  } catch (error) {
+    console.error("Profile billing lookup failed", error);
+    return json({ error: "Could not load billing. Please try again." }, 500);
+  }
 }

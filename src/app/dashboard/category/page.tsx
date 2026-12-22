@@ -8,12 +8,14 @@
 
 "use client";
 
+
 import { Download, Eye, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
 
 import { useConfirmDelete } from "@/components/confirm-delete-provider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/global-toast";
+import { LoadingState } from "@/components/ui/loading-state";
 import { categoryDefaults, defaultImportCategories, normalizeSlug, type PresetCategory } from "@/lib/dashboard/catalog";
 import {
   type CategoryInput,
@@ -160,6 +162,7 @@ export default function CategoryPage() {
 
   return (
     <main className="min-h-[calc(100vh-65px)] flex-1 bg-[#fffaf0] px-4 py-6 sm:px-6 lg:px-10">
+      {(isLoading) && <LoadingState label="Loading categories" overlay />}
       <section className="mx-auto max-w-6xl rounded-sm border border-[#eadfca] bg-white p-4 shadow-[0_16px_40px_-30px_rgba(120,53,15,.35)] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -468,6 +471,7 @@ function ImportCategoryModal({
 
   return (
     <div className="fixed inset-0 z-[90] grid place-items-center bg-stone-950/30 p-4 backdrop-blur-sm">
+      {busy && <LoadingState label="Updating categories" overlay />}
       <div
         aria-modal="true"
         className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-sm border border-[#eadfca] bg-[#fffaf0] p-5 shadow-2xl"
@@ -597,6 +601,7 @@ function CategoryForm({
   );
   return (
     <div className="fixed inset-0 z-[90] grid place-items-center bg-stone-950/30 p-4 backdrop-blur-sm">
+      {busy && <LoadingState label="Updating categories" overlay />}
       <form
         aria-modal="true"
         className="w-full max-w-lg rounded-sm border border-[#eadfca] bg-[#fffaf0] p-5 shadow-2xl"

@@ -7,12 +7,14 @@
 
 "use client";
 
+
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { cn } from "@/app/api/lib/utils";
 import { Icon } from "@/components/all-icons/all-icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { LoadingState } from "@/components/ui/loading-state";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -335,6 +337,7 @@ export function LeadsModal({
           </DialogHeader>
           <ScrollArea className="max-h-[75vh]">{children}</ScrollArea>
         </div>
+        {busy && <LoadingState label="Saving lead" overlay />}
       </DialogContent>
     </Dialog>
   );

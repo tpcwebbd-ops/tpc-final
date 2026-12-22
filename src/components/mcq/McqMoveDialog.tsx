@@ -1,11 +1,13 @@
 /* setting up moves between assessment libraries */
 "use client";
 
+
 import { Dialog } from "@base-ui/react/dialog";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 
 import { toast } from "@/components/ui/global-toast";
+import { LoadingState } from "@/components/ui/loading-state";
 import { MCQ_KINDS, MCQ_TYPES, type McqExamKind, type McqExamSummary } from "@/lib/dashboard/mcq-exams";
 import { useMoveMcqExamMutation } from "@/redux/features/dashboard/mcq-exams/mcqExamsSlice";
 
@@ -93,6 +95,7 @@ export default function McqMoveDialog({
             </button>
           </div>
         </Dialog.Popup>
+        {isLoading && <LoadingState label="Moving assessment" overlay />}
       </Dialog.Portal>
     </Dialog.Root>
   );
